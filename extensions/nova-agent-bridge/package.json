@@ -100,6 +100,23 @@
         }
       },
       {
+        "type": "nova-grok",
+        "name": "grok-cli",
+        "displayName": "Grok CLI",
+        "description": "%chatSessions.grok.description%",
+        "icon": "$(nova-logo-xai)",
+        "welcomeTitle": "Grok CLI",
+        "welcomeMessage": "%chatSessions.grok.welcomeMessage%",
+        "inputPlaceholder": "%chatSessions.grok.inputPlaceholder%",
+        "order": 9,
+        "canDelegate": true,
+        "supportsAutoModel": true,
+        "capabilities": {
+          "supportsFileAttachments": true,
+          "supportsPromptAttachments": true
+        }
+      },
+      {
         "type": "nova-nvidia",
         "name": "nvidia",
         "displayName": "NVIDIA",
@@ -108,7 +125,7 @@
         "welcomeTitle": "NVIDIA",
         "welcomeMessage": "%chatSessions.nvidia.welcomeMessage%",
         "inputPlaceholder": "%chatSessions.nvidia.inputPlaceholder%",
-        "order": 9,
+        "order": 10,
         "canDelegate": true,
         "supportsAutoModel": true,
         "capabilities": {
@@ -125,7 +142,7 @@
         "welcomeTitle": "OpenRouter",
         "welcomeMessage": "%chatSessions.openrouter.welcomeMessage%",
         "inputPlaceholder": "%chatSessions.openrouter.inputPlaceholder%",
-        "order": 10,
+        "order": 11,
         "canDelegate": true,
         "supportsAutoModel": true,
         "capabilities": {
@@ -242,6 +259,7 @@
               "claudeCode",
               "codex",
               "gemini",
+              "grok",
               "opencode",
               "nvidia",
               "openrouter"
@@ -326,6 +344,22 @@
             "--acp"
           ],
           "description": "%configuration.gemini.args%"
+        },
+        "nova.agents.grok.command": {
+          "type": "string",
+          "default": "grok",
+          "description": "%configuration.grok.command%"
+        },
+        "nova.agents.grok.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "agent",
+            "stdio"
+          ],
+          "description": "%configuration.grok.args%"
         },
         "nova.agents.openrouter.freeModelsOnly": {
           "type": "boolean",

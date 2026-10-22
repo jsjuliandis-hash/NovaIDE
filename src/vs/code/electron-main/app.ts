@@ -715,7 +715,9 @@ export class CodeApplication extends Disposable {
 		// two icons in the taskbar for the same app.
 		const win32AppUserModelId = this.productService.win32AppUserModelId;
 		if (isWindows && win32AppUserModelId) {
-			app.setAppUserModelId(win32AppUserModelId);
+			// NOVA: development instances get their own id. Sharing the installed app's id made Windows
+			// take the dev Electron executable's icon for the Nova IDE group on the taskbar.
+			app.setAppUserModelId(this.environmentMainService.isBuilt ? win32AppUserModelId : `${win32AppUserModelId}.Dev`);
 		}
 
 		// Fix native tabs on macOS 10.13

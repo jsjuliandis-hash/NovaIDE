@@ -1,0 +1,23 @@
+# Nova IDE - dependencias para usar a IDE instalada no Windows 10/11 x64
+#
+# Este arquivo NAO e do pip. Ele e lido pelo assistente de dependencias da Nova
+# (build/win32/nova-setup/install-deps.ps1), que o instalador NovaIDESetup.exe
+# oferece rodar no fim da instalacao. Para rodar de novo depois:
+#   menu Iniciar > "Nova IDE - Instalar Dependencias"
+#   ou: powershell -ExecutionPolicy Bypass -File "<pasta da Nova IDE>\nova-setup\install-deps.ps1"
+#
+# Formato (um item por linha, campos separados por "|"):
+#   categoria | nome | comando verificado | instalador | pacote | para que serve
+#   categoria:  obrigatorio (a IDE precisa) ou opcional (CLIs de agentes de IA)
+#   instalador: winget (id do pacote no winget) ou npm (pacote instalado com "npm install -g")
+
+# --- Obrigatorios -----------------------------------------------------------
+obrigatorio | Node.js LTS | node | winget | OpenJS.NodeJS.LTS | npx dos agentes (Claude Code, Codex, Gemini), CLI nova-browser e dev servers
+obrigatorio | Git for Windows | git | winget | Git.Git | controle de versao (painel Source Control) e clone de projetos
+
+# --- Opcionais: CLIs dos modelos suportados pelo Chat da Nova ---------------
+opcional | Claude Code (Anthropic) | claude | npm | @anthropic-ai/claude-code | login e modelos Claude; o Chat usa o adaptador ACP via npx
+opcional | Codex CLI (OpenAI) | codex | npm | @openai/codex | login e modelos GPT/Codex; o Chat usa o adaptador ACP via npx
+opcional | Gemini CLI (Google) | gemini | npm | @google/gemini-cli | modelos Gemini (a Nova tambem roda via npx sem instalar)
+opcional | OpenCode | opencode | npm | opencode-ai | agente OpenCode e provedores NVIDIA e OpenRouter (obrigatorio para eles)
+opcional | Grok CLI (xAI) | grok | npm | @xai-official/grok | agente Grok (grok agent stdio)

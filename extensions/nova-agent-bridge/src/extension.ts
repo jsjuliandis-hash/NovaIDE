@@ -53,6 +53,16 @@ const AGENTS: readonly AgentDefinition[] = [
 		defaultVendor: 'google'
 	},
 	{
+		type: 'nova-grok',
+		label: 'Grok CLI',
+		settingsSection: 'nova.agents.grok',
+		defaultCommand: 'grok',
+		defaultArgs: ['agent', 'stdio'],
+		loginHint: 'grok login',
+		icon: 'nova-logo-xai',
+		defaultVendor: 'xai'
+	},
+	{
 		type: 'nova-nvidia',
 		label: 'NVIDIA',
 		settingsSection: 'nova.agents.nvidia',

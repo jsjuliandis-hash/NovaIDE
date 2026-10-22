@@ -104,6 +104,9 @@ Source: "bin\{#TunnelApplicationName}.exe"; DestDir: "{code:GetDestDir}\bin"; De
 Source: "bin\{#ApplicationName}.cmd"; DestDir: "{code:GetDestDir}\bin"; DestName: "{code:GetBinDirApplicationCmdFilename}"; Flags: ignoreversion
 Source: "bin\{#ApplicationName}"; DestDir: "{code:GetDestDir}\bin"; DestName: "{code:GetBinDirApplicationFilename}"; Flags: ignoreversion
 Source: "{#ProductJsonPath}"; DestDir: "{code:GetDestDir}\{#VersionedResourcesFolder}\resources\app"; Flags: ignoreversion
+// NOVA: dependency assistant (Node.js, Git and the optional agent CLIs listed in requirements.txt)
+Source: "{#RepoDir}\requirements.txt"; DestDir: "{app}\nova-setup"; Flags: ignoreversion
+Source: "{#RepoDir}\build\win32\nova-setup\install-deps.ps1"; DestDir: "{app}\nova-setup"; Flags: ignoreversion
 #ifdef AppxPackageName
 Source: "appx\{#AppxPackage}"; DestDir: "{code:GetDestDir}\{#VersionedResourcesFolder}\appx"; BeforeInstall: RemoveAppxPackage; Flags: ignoreversion; Check: ShouldUseWindows11ContextMenu
 Source: "appx\{#AppxPackageDll}"; DestDir: "{code:GetDestDir}\{#VersionedResourcesFolder}\appx"; AfterInstall: AddAppxPackage; Flags: ignoreversion; Check: ShouldUseWindows11ContextMenu
@@ -113,8 +116,12 @@ Source: "appx\{#AppxPackageDll}"; DestDir: "{code:GetDestDir}\{#VersionedResourc
 Name: "{group}\{#NameLong}"; Filename: "{app}\{#ExeBasename}.exe"; AppUserModelID: "{#AppUserId}"; Check: ShouldUpdateShortcut(ExpandConstant('{group}\{#NameLong}.lnk'))
 Name: "{autodesktop}\{#NameLong}"; Filename: "{app}\{#ExeBasename}.exe"; Tasks: desktopicon; AppUserModelID: "{#AppUserId}"; Check: ShouldUpdateShortcut(ExpandConstant('{autodesktop}\{#NameLong}.lnk'))
 Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#NameLong}"; Filename: "{app}\{#ExeBasename}.exe"; Tasks: quicklaunchicon; AppUserModelID: "{#AppUserId}"; Check: ShouldUpdateShortcut(ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#NameLong}.lnk'))
+// NOVA: runs the dependency assistant again
+Name: "{group}\{cm:NovaInstallDepsShortcut}"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\nova-setup\install-deps.ps1"" -Lang {code:GetNovaDepsLang}"; IconFilename: "{app}\{#ExeBasename}.exe"
 
 [Run]
+// NOVA: asks to install the missing dependencies (checked on the last page); runs before the IDE starts
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\nova-setup\install-deps.ps1"" -Lang {code:GetNovaDepsLang}"; Description: "{cm:NovaInstallDeps}"; Flags: postinstall waituntilterminated; Check: WizardNotSilent
 Filename: "{app}\{#ExeBasename}.exe"; Parameters: "{code:GetRelaunchArgs}"; Description: "{cm:LaunchProgram,{#NameLong}}"; Tasks: runcode; Flags: nowait postinstall; Check: ShouldRunAfterUpdate; AfterInstall: DeleteRelaunchArgsFile
 Filename: "{app}\{#ExeBasename}.exe"; Description: "{cm:LaunchProgram,{#NameLong}}"; Flags: nowait postinstall; Check: WizardNotSilent
 
@@ -1873,6 +1880,15 @@ begin
       Insert(#13#10 + '	"locale": "' + Locale + '",', Content, P + 1); // trailing commas are accepted by the IDE's JSONC parser
   end;
   SaveStringToFile(GetArgvJsonPath(), AnsiString(Content), False);
+end;
+
+// NOVA: language of the dependency assistant, following the installer language.
+function GetNovaDepsLang(Value: String): String;
+begin
+  if ActiveLanguage() = 'brazilianPortuguese' then
+    Result := 'pt-br'
+  else
+    Result := 'en';
 end;
 
 // Whether the language page applies: not for background updates, and not when the user picked another language pack by hand.

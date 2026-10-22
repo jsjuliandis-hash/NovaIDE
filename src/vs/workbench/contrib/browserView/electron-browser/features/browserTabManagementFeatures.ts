@@ -914,7 +914,9 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 				localize({ comment: ['This is the description for a setting. Values surrounded by single quotes are not to be translated.'], key: 'browser.showInTitleBar.false' }, 'The button is never shown in the title bar.'),
 				localize({ comment: ['This is the description for a setting. Values surrounded by single quotes are not to be translated.'], key: 'browser.showInTitleBar.whenOpen' }, 'The button is shown in the title bar when a browser editor is open.')
 			],
-			default: 'whenOpen',
+			// NOVA: default true (upstream is 'whenOpen') so the Integrated Browser
+			// button is always visible in the title bar, even with no browser tab open.
+			default: true,
 			experiment: { mode: 'startup' },
 			description: localize(
 				{ comment: ['This is the description for a setting.'], key: 'browser.showInTitleBar' },

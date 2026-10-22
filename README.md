@@ -9,14 +9,58 @@ A **Nova IDE** é um editor de código baseado no [Code - OSS](https://github.co
 
 - **Navegador integrado para agentes.** O mesmo navegador que aparece na IDE fica disponível por um servidor MCP local, uma API REST, a CLI `nova-browser` e um endpoint CDP compatível com o Playwright (`connectOverCDP`). O acesso é só local, com token, e a navegação é limitada a `localhost` por padrão.
 - **Dev server automático.** Ao abrir um projeto frontend (Vite, Next, Angular...), a IDE sobe o servidor de desenvolvimento e abre o `localhost` no navegador integrado.
-- **Agentes externos no Chat.** OpenCode, Claude Code, Codex CLI e Gemini CLI conversam pelo painel de Chat via Agent Client Protocol, com seletor de modelo, busca e favoritos. Cada agente recebe um manual da IDE para abrir arquivos, imagens e diffs no próprio editor.
+- **Agentes externos no Chat.** OpenCode, Claude Code, Codex CLI, Gemini CLI e Grok CLI conversam pelo painel de Chat via Agent Client Protocol, com seletor de modelo, busca e favoritos. Cada agente recebe um manual da IDE para abrir arquivos, imagens e diffs no próprio editor.
 - **Abas de chat simultâneas.** Várias sessões rodando ao mesmo tempo, cada uma com seu modelo. Por exemplo, um modelo forte planeja e um gratuito executa. Os logos das empresas aparecem ao lado dos modelos.
 - **Ditado por voz.** Microfone com a sua própria chave do Groq ou do Gemini, e modo "apertar para falar" (segure `Alt+Q`, solte para enviar).
 - **Leitura das respostas em voz alta.** O padrão é a voz local Piper, offline e grátis. Azure, Google, ElevenLabs e Amazon Polly funcionam com a sua chave. A fala automática pode ser ligada em cada aba de chat separadamente.
 
 ## Instalar
 
-O instalador para **Windows x64** será publicado na página de [Releases](https://github.com/jsjuliandis-hash/NovaIDE/releases). Linux e macOS ainda não têm build oficial.
+O instalador para **Windows x64** (`NovaIDESetup.exe`) fica na página de [Releases](https://github.com/jsjuliandis-hash/NovaIDE/releases). Linux e macOS ainda não têm build oficial.
+
+### Requisitos do PC
+
+| Item | Obrigatório? | Para quê |
+|---|---|---|
+| Windows 10 ou 11, 64 bits (x64) | sim | o instalador só roda em Windows 10 ou mais novo |
+| 4 GB de RAM (8 GB recomendados) e ~1 GB livre em disco | sim | a IDE e o navegador integrado (Chromium) |
+| Internet | sim, para os agentes | os agentes de IA rodam na nuvem dos provedores; o pacote de voz Piper é baixado no primeiro uso |
+| [Node.js LTS](https://nodejs.org/) (inclui `npm` e `npx`) | sim | os agentes Claude Code, Codex e Gemini sobem pelo `npx`; a CLI `nova-browser` e os dev servers (Vite, Next...) usam o Node |
+| [Git for Windows](https://git-scm.com/download/win) | sim | controle de versão (painel Source Control) e clonar projetos |
+| CLIs dos agentes | opcional | só as dos agentes que você for usar (tabela abaixo) |
+
+CLIs dos agentes suportados pelo Chat da Nova:
+
+| Agente | Pacote npm | Login (uma vez, num terminal) |
+|---|---|---|
+| Claude Code (Anthropic) | `@anthropic-ai/claude-code` | `claude` e depois `/login` |
+| Codex CLI (OpenAI) | `@openai/codex` | `codex login` |
+| Gemini CLI (Google) | `@google/gemini-cli` | `gemini` |
+| OpenCode (também usado pelos provedores NVIDIA e OpenRouter) | `opencode-ai` | `opencode auth login` |
+| Grok CLI (xAI) | `@xai-official/grok` | `grok login` |
+
+A lista completa, no formato que o instalador lê, está em [`requirements.txt`](requirements.txt) (não é um arquivo do pip).
+
+### Passo a passo
+
+1. Baixe o `NovaIDESetup.exe` da última versão em [Releases](https://github.com/jsjuliandis-hash/NovaIDE/releases) e execute. O instalador é por usuário (não pede administrador). Como ainda não é assinado digitalmente, o SmartScreen pode avisar: clique em **Mais informações → Executar assim mesmo**.
+2. Escolha o idioma da IDE (português do Brasil ou inglês) e as opções de atalho e de `PATH`.
+3. Na última página, deixe marcada a opção **"Verificar e instalar as dependências"**. Abre uma janela que confere o que falta no PC:
+   - pergunta se deve instalar o que falta dos **obrigatórios** (Node.js LTS e Git, pelo `winget`);
+   - mostra as **CLIs dos agentes** numeradas e pergunta quais instalar (`1,3`, `T` para todas as que faltam ou Enter para nenhuma), com `npm install -g`;
+   - no fim, lista os comandos de login de cada CLI instalada.
+4. Faça o login das CLIs que instalou (tabela acima) e **abra a Nova IDE de novo** para ela enxergar os programas novos no `PATH`.
+5. No Chat, escolha o agente no seletor ao lado de "Local". As chaves de API (NVIDIA, OpenRouter, voz) ficam no cofre da IDE: comando **"Nova Agents: Definir Chave de API"**.
+
+Para rodar o assistente de dependências de novo: menu Iniciar → **"Nova IDE - Instalar Dependências"**, ou
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Nova IDE\nova-setup\install-deps.ps1"
+```
+
+Sem o `winget` (Windows 10 antigo), instale o "Instalador de Aplicativo" pela Microsoft Store ou baixe o Node.js e o Git pelos links da tabela; o assistente abre a página de download quando não acha o `winget`.
+
+Para instalar sem janelas (empresas, scripts): `NovaIDESetup.exe /VERYSILENT /IDELANG=pt-br`. Nesse modo o assistente não roda; instale as dependências com `winget install OpenJS.NodeJS.LTS Git.Git` e `npm install -g <pacotes>`.
 
 ### Aviso: antivírus e falso positivo no `runtime.node`
 
@@ -92,6 +136,8 @@ A Nova IDE não é afiliada à Microsoft. "Visual Studio Code" e "VS Code" são 
 
 ## English
 
-**Nova IDE** is a code editor based on Code - OSS, built for AI agents. The integrated browser you see is exposed to agents through a local MCP server, a REST API, a CLI and a CDP endpoint, so an agent can edit code, look at the page and fix it. Nova IDE also runs external agents in the Chat view (OpenCode, Claude Code, Codex CLI, Gemini CLI) in parallel tabs, with voice dictation and read-aloud. The UI defaults to Brazilian Portuguese. Licensed under GPL-3.0-or-later.
+**Nova IDE** is a code editor based on Code - OSS, built for AI agents. The integrated browser you see is exposed to agents through a local MCP server, a REST API, a CLI and a CDP endpoint, so an agent can edit code, look at the page and fix it. Nova IDE also runs external agents in the Chat view (OpenCode, Claude Code, Codex CLI, Gemini CLI, Grok CLI) in parallel tabs, with voice dictation and read-aloud. The UI defaults to Brazilian Portuguese. Licensed under GPL-3.0-or-later.
+
+**Install (Windows 10/11 x64):** run `NovaIDESetup.exe` from [Releases](https://github.com/jsjuliandis-hash/NovaIDE/releases). It needs **Node.js LTS** and **Git**; the agent CLIs (`@anthropic-ai/claude-code`, `@openai/codex`, `@google/gemini-cli`, `opencode-ai`, `@xai-official/grok`) are optional. On its last page the installer offers a dependency assistant that reads [`requirements.txt`](requirements.txt), installs the missing required items with `winget` and asks which agent CLIs to install with `npm`. Run it again from the Start menu ("Nova IDE - Install Dependencies"), then sign in to each CLI and restart the IDE.
 
 **Antivirus note:** some antivirus products (e.g. Kaspersky) flag `resources\app\node_modules.asar.unpacked\@github\copilot-sdk-win32-x64\prebuilds\win32-x64\runtime.node` as a trojan. It is a false positive: the file is the native runtime of the built-in Copilot agent from GitHub's MIT-licensed `@github/copilot-sdk` package. Early installers shipped it unsigned, because the build inherited from VS Code rewrote its version info and removed GitHub's signature; since 2026-09-24 the build keeps already-signed files intact, so it ships byte-identical to GitHub's signed file. Restore it from quarantine and exclude the install folder, or report it to the vendor as a false positive. If Nova IDE helps you, you can [support it via Pix](https://livepix.gg/juliandis).
