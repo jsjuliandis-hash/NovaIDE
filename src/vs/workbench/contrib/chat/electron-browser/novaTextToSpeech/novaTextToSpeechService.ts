@@ -1,7 +1,8 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE
- *  Read Aloud and automatic speech for chat answers. The default voice is Piper (local, offline,
- *  downloaded on first use); Edge TTS Neural needs no key; Azure, Google, ElevenLabs and Amazon Polly work with the user's own key.
+ *  Read Aloud and automatic speech for chat answers. The default voice is Edge TTS Neural (no key,
+ *  no download, so it works the first time); Piper is the local offline voice, downloaded when picked;
+ *  Azure, Google, ElevenLabs and Amazon Polly work with the user's own key.
  *-------------------------------------------------------------------------------------------*/
 
 import { mainWindow } from '../../../../../base/browser/window.js';
@@ -516,7 +517,7 @@ export class NovaTextToSpeechService extends Disposable implements INovaTextToSp
 
 	get provider(): NovaTtsProviderId {
 		const value = this._configurationService.getValue<string>(NovaTtsSettingId.Provider);
-		return (NOVA_TTS_PROVIDERS as readonly string[]).includes(value) ? value as NovaTtsProviderId : 'piper';
+		return (NOVA_TTS_PROVIDERS as readonly string[]).includes(value) ? value as NovaTtsProviderId : 'edge';
 	}
 
 	get providerLabel(): string {
@@ -642,8 +643,8 @@ export class NovaTextToSpeechService extends Disposable implements INovaTextToSp
 		const current = this.provider;
 		const currentLabel = localize('nova.tts.current', "current");
 		const items: IProviderPickItem[] = [
-			{ id: 'piper', label: localize('nova.tts.pickPiper', "Piper (local, offline, free)"), description: current === 'piper' ? currentLabel : localize('nova.tts.recommended', "recommended"), detail: localize('nova.tts.pickPiperDetail', "No key, no account, no limit. Downloads about 100 MB once. Windows only for now.") },
-			{ id: 'edge', label: localize('nova.tts.pickEdge', "Edge TTS Neural (no key)"), description: current === 'edge' ? currentLabel : undefined, detail: localize('nova.tts.pickEdgeDetail', "Natural Microsoft Edge voices, free and without an account. Needs internet. It is not an official API, so it may stop working.") },
+			{ id: 'edge', label: localize('nova.tts.pickEdge', "Edge TTS Neural (no key)"), description: current === 'edge' ? currentLabel : localize('nova.tts.recommended', "recommended"), detail: localize('nova.tts.pickEdgeDetail', "Natural Microsoft Edge voices, free and without an account. Needs internet. It is not an official API, so it may stop working.") },
+			{ id: 'piper', label: localize('nova.tts.pickPiper', "Piper (local, offline, free)"), description: current === 'piper' ? currentLabel : undefined, detail: localize('nova.tts.pickPiperDetail', "No key, no account, no limit. Downloads about 100 MB once. Windows only for now.") },
 			{ id: 'azure', label: localize('nova.tts.pickAzure', "Microsoft Azure Speech"), description: current === 'azure' ? currentLabel : undefined, detail: localize('nova.tts.pickAzureDetail', "Your own key. Free plan: about 500,000 characters per month.") },
 			{ id: 'google', label: localize('nova.tts.pickGoogle', "Google Cloud Text-to-Speech (Chirp 3 HD)"), description: current === 'google' ? currentLabel : undefined, detail: localize('nova.tts.pickGoogleDetail', "Your own API key from a Google Cloud project. Free plan: about 1 million characters per month.") },
 			{ id: 'elevenlabs', label: localize('nova.tts.pickEleven', "ElevenLabs"), description: current === 'elevenlabs' ? currentLabel : undefined, detail: localize('nova.tts.pickElevenDetail', "Your own key. Very natural voices, but the free plan is small (about 10,000 characters per month).") },

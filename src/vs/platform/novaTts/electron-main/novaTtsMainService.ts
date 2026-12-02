@@ -1,8 +1,8 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE
- *  Main-process side of text to speech. The default voice is Piper, a small offline program that
- *  is downloaded on first use into the user data folder (so the installer stays small). Edge TTS
- *  (no key) lives in ../node/novaEdgeTts.ts and the cloud providers in ../node/novaCloudTts.ts.
+ *  Main-process side of text to speech. The default voice is Edge TTS (no key), in
+ *  ../node/novaEdgeTts.ts. Piper, the offline voice, is a small program downloaded when it is first
+ *  used into the user data folder (so the installer stays small). Cloud providers live in ../node/novaCloudTts.ts.
  *-------------------------------------------------------------------------------------------*/
 
 import { spawn } from 'child_process';

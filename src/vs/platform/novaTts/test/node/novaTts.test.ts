@@ -55,11 +55,11 @@ suite('Nova text to speech', () => {
 		});
 	});
 
-	test('generates the Edge Sec-MS-GEC token like the edge-tts project', () => {
-		// The value was computed with edge_tts' own algorithm (Python) for 2026-09-25 12:34:56 UTC; any second inside the same 5 minutes gives the same token.
-		const expected = '59006C024A1C521401FF75F31FCBBCD5B5C708FD641A6BCEAE1EC1F67F82296F';
+	test('generates the Edge Sec-MS-GEC version 2 token like the edge-tts project', () => {
+		// Version 2 token for 2026-12-02 12:34:56 UTC, recorded after the live service accepted this implementation (2026-12-02); any second inside the same 5 minutes gives the same token.
+		const expected = '552227D945FA3FD1-AF06C9FC918785A7562560F1BFBAE7A2F922EAEE33831D6E879423BF74C64B9D';
 		assert.deepStrictEqual(
-			[generateSecMsGec(Date.UTC(2026, 8, 25, 12, 34, 56)), generateSecMsGec(Date.UTC(2026, 8, 25, 12, 30, 0)), generateSecMsGec(Date.UTC(2026, 8, 25, 12, 35, 0)) === expected],
+			[generateSecMsGec(Date.UTC(2026, 11, 2, 12, 34, 56)), generateSecMsGec(Date.UTC(2026, 11, 2, 12, 30, 0)), generateSecMsGec(Date.UTC(2026, 11, 2, 12, 35, 0)) === expected],
 			[expected, expected, false]);
 	});
 

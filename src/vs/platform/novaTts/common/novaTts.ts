@@ -1,7 +1,7 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE
- *  Text to speech shared by the main process and the workbench: local Piper voice (default) and
- *  Edge TTS Neural (no key) and optional cloud voices with the user's own key (Azure, Google, ElevenLabs, Amazon Polly).
+ *  Text to speech shared by the main process and the workbench: Edge TTS Neural (default, no key),
+ *  local Piper voice and optional cloud voices with the user's own key (Azure, Google, ElevenLabs, Amazon Polly).
  *-------------------------------------------------------------------------------------------*/
 
 import { Event } from '../../../base/common/event.js';

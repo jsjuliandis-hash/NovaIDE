@@ -12,7 +12,7 @@ A **Nova IDE** é um editor de código baseado no [Code - OSS](https://github.co
 - **Agentes externos no Chat.** OpenCode, Claude Code, Codex CLI, Gemini CLI e Grok CLI conversam pelo painel de Chat via Agent Client Protocol, com seletor de modelo, busca e favoritos. Cada agente recebe um manual da IDE para abrir arquivos, imagens e diffs no próprio editor.
 - **Abas de chat simultâneas.** Várias sessões rodando ao mesmo tempo, cada uma com seu modelo. Por exemplo, um modelo forte planeja e um gratuito executa. Os logos das empresas aparecem ao lado dos modelos.
 - **Ditado por voz.** Microfone com a sua própria chave do Groq ou do Gemini, e modo "apertar para falar" (segure `Alt+Q`, solte para enviar).
-- **Leitura das respostas em voz alta.** O padrão é a voz local Piper, offline e grátis. Azure, Google, ElevenLabs e Amazon Polly funcionam com a sua chave. A fala automática pode ser ligada em cada aba de chat separadamente.
+- **Leitura das respostas em voz alta.** O padrão são as vozes neurais do Edge TTS, grátis e sem chave, que funcionam logo na primeira vez. A voz local Piper (offline) pode ser escolhida e é baixada quando for usada. Azure, Google, ElevenLabs e Amazon Polly funcionam com a sua chave. A fala automática pode ser ligada em cada aba de chat separadamente.
 
 ## Instalar
 
@@ -24,7 +24,7 @@ O instalador para **Windows x64** (`NovaIDESetup.exe`) fica na página de [Relea
 |---|---|---|
 | Windows 10 ou 11, 64 bits (x64) | sim | o instalador só roda em Windows 10 ou mais novo |
 | 4 GB de RAM (8 GB recomendados) e ~1 GB livre em disco | sim | a IDE e o navegador integrado (Chromium) |
-| Internet | sim, para os agentes | os agentes de IA rodam na nuvem dos provedores; o pacote de voz Piper é baixado no primeiro uso |
+| Internet | sim, para os agentes | os agentes de IA rodam na nuvem dos provedores; a leitura em voz alta padrão (Edge TTS) é online; o pacote de voz Piper, se escolhido, é baixado no primeiro uso |
 | [Node.js LTS](https://nodejs.org/) (inclui `npm` e `npx`) | sim | os agentes Claude Code, Codex e Gemini sobem pelo `npx`; a CLI `nova-browser` e os dev servers (Vite, Next...) usam o Node |
 | [Git for Windows](https://git-scm.com/download/win) | sim | controle de versão (painel Source Control) e clonar projetos |
 | CLIs dos agentes | opcional | só as dos agentes que você for usar (tabela abaixo) |

@@ -435,7 +435,7 @@ configurationRegistry.registerConfiguration({
 		'nova.tts.provider': {
 			type: 'string',
 			enum: ['piper', 'edge', 'azure', 'google', 'elevenlabs', 'amazon'],
-			default: 'piper',
+			default: 'edge',
 			enumDescriptions: [
 				nls.localize('nova.tts.provider.piper', "Piper: local, offline and free. Downloads the voice once."),
 				nls.localize('nova.tts.provider.edge', "Edge TTS Neural: Microsoft Edge voices, free, no key. Needs internet; not an official API."),
