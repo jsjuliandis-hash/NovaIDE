@@ -6,10 +6,25 @@
 
 import * as vscode from 'vscode';
 import { AgentDefinition, AgentSessionProvider, clearChatAndAnnounceSummary } from './agentSessions';
+import { NovaAgentRuntime } from './novaAgent';
+import { remotePermissions, type INovaAgentRemoteApi } from './remotePermissions';
 import { RecentMetrics } from './requestMetrics';
 import { SummaryStore } from './summaryStore';
 
 const AGENTS: readonly AgentDefinition[] = [
+	{
+		// NOVA: Nova's own agent (Cline SDK inside this extension host), the default of the Chat.
+		type: 'nova-agent',
+		label: 'Nova Agent',
+		settingsSection: 'nova.agents.novaAgent',
+		defaultCommand: '',
+		defaultArgs: [],
+		loginHint: 'Nova Agent: Add Model Provider',
+		icon: 'nova-logo-nova',
+		runtime: 'cline',
+		knowsIdeManual: true,
+		usageSemantics: 'request-sum'
+	},
 	{
 		type: 'nova-opencode',
 		label: 'OpenCode',
@@ -86,15 +101,22 @@ const AGENTS: readonly AgentDefinition[] = [
 	}
 ];
 
-export function activate(context: vscode.ExtensionContext): void {
+/** Handed to the other Nova extensions through `getExtension('nova-ide.nova-agent-bridge').exports`. */
+export interface INovaAgentBridgeApi {
+	readonly remote: INovaAgentRemoteApi;
+}
+
+export function activate(context: vscode.ExtensionContext): INovaAgentBridgeApi {
 	const log = vscode.window.createOutputChannel('Nova Agents', { log: true });
 	context.subscriptions.push(log);
 	const metrics = new RecentMetrics();
 	const gatewayProviders: AgentSessionProvider[] = [];
 	const providers = new Map<string, AgentSessionProvider>();
 	const store = new SummaryStore(context.globalStorageUri);
+	const novaAgent = new NovaAgentRuntime(context, log);
+	context.subscriptions.push(novaAgent);
 	for (const agent of AGENTS) {
-		const provider = new AgentSessionProvider(agent, context.secrets, log, metrics, store);
+		const provider = new AgentSessionProvider(agent, context.secrets, log, metrics, store, agent.runtime === 'cline' ? novaAgent : undefined);
 		context.subscriptions.push(provider);
 		providers.set(agent.type, provider);
 		if (agent.gateway) {
@@ -111,6 +133,15 @@ export function activate(context: vscode.ExtensionContext): void {
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.resumeSaved', () => resumeSaved(store, providers)));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.showLog', () => log.show()));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.exportMetrics', () => exportMetrics(metrics)));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.addProvider', () => novaAgent.addProvider()));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.removeProvider', () => novaAgent.removeProvider()));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.editPersona', () => novaAgent.editPersona()));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.openMemory', () => novaAgent.openMemory()));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.openSkills', () => novaAgent.openSkillsFolder()));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.schedules', () => novaAgent.manageSchedules()));
+	// Scheduled tasks keep running in later sessions; the scheduler only starts when there is a task.
+	void novaAgent.resumeSchedules().catch(error => log.warn(`[Nova Agent] could not resume the scheduled tasks: ${error}`));
+	return { remote: remotePermissions };
 }
 
 /**

@@ -6,6 +6,7 @@
 
 import { ChildProcess, spawn } from 'child_process';
 import * as vscode from 'vscode';
+import type { AgentConnection, AgentConnectionStart } from './agentConnection';
 import { AcpTerminals } from './acpTerminals';
 
 /**
@@ -124,7 +125,7 @@ interface PendingRequest {
 /**
  * One running ACP agent process. Sessions are multiplexed over the same process.
  */
-export class AcpConnection implements vscode.Disposable {
+export class AcpConnection implements AgentConnection {
 
 	private readonly process: ChildProcess;
 	private readonly pending = new Map<number, PendingRequest>();
@@ -154,7 +155,7 @@ export class AcpConnection implements vscode.Disposable {
 		});
 	}
 
-	static async start(command: string, args: readonly string[], cwd: string | undefined, env: Record<string, string>, handlers: AcpRequestHandlers, log: vscode.LogOutputChannel): Promise<{ connection: AcpConnection; agentName: string | undefined; authMethods: readonly AcpAuthMethod[]; imagePrompts: boolean }> {
+	static async start(command: string, args: readonly string[], cwd: string | undefined, env: Record<string, string>, handlers: AcpRequestHandlers, log: vscode.LogOutputChannel): Promise<AgentConnectionStart> {
 		const connection = new AcpConnection(command, args, cwd, env, handlers, log);
 		try {
 			const result = await connection.request<{ agentInfo?: { name?: string; version?: string }; authMethods?: AcpAuthMethod[]; agentCapabilities?: { promptCapabilities?: { image?: boolean } } }>('initialize', {

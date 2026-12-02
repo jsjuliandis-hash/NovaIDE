@@ -1,6 +1,13 @@
 src/**
 tsconfig.json
+tsconfig.tsbuildinfo
 **/*.map
 **/*.ts
-!**/*.d.ts
 out/test/**
+node_modules/@types/**
+node_modules/**/*.md
+node_modules/**/*.markdown
+node_modules/**/CHANGELOG*
+node_modules/**/test/**
+node_modules/**/tests/**
+node_modules/**/__tests__/**

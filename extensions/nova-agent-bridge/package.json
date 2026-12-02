@@ -32,6 +32,23 @@
   "contributes": {
     "chatSessions": [
       {
+        "type": "nova-agent",
+        "name": "nova-agent",
+        "displayName": "Nova Agent",
+        "description": "%chatSessions.novaAgent.description%",
+        "icon": "$(nova-logo-nova)",
+        "welcomeTitle": "Nova Agent",
+        "welcomeMessage": "%chatSessions.novaAgent.welcomeMessage%",
+        "inputPlaceholder": "%chatSessions.novaAgent.inputPlaceholder%",
+        "order": 1,
+        "canDelegate": true,
+        "supportsAutoModel": true,
+        "capabilities": {
+          "supportsFileAttachments": true,
+          "supportsPromptAttachments": true
+        }
+      },
+      {
         "type": "nova-opencode",
         "name": "opencode",
         "displayName": "OpenCode",
@@ -171,6 +188,36 @@
         "command": "novaAgentBridge.exportMetrics",
         "title": "%command.exportMetrics%",
         "category": "Nova"
+      },
+      {
+        "command": "novaAgentBridge.novaAgent.addProvider",
+        "title": "%command.novaAgent.addProvider%",
+        "category": "Nova Agent"
+      },
+      {
+        "command": "novaAgentBridge.novaAgent.removeProvider",
+        "title": "%command.novaAgent.removeProvider%",
+        "category": "Nova Agent"
+      },
+      {
+        "command": "novaAgentBridge.novaAgent.editPersona",
+        "title": "%command.novaAgent.editPersona%",
+        "category": "Nova Agent"
+      },
+      {
+        "command": "novaAgentBridge.novaAgent.openMemory",
+        "title": "%command.novaAgent.openMemory%",
+        "category": "Nova Agent"
+      },
+      {
+        "command": "novaAgentBridge.novaAgent.openSkills",
+        "title": "%command.novaAgent.openSkills%",
+        "category": "Nova Agent"
+      },
+      {
+        "command": "novaAgentBridge.novaAgent.schedules",
+        "title": "%command.novaAgent.schedules%",
+        "category": "Nova Agent"
       }
     ],
     "configuration": {
@@ -365,6 +412,32 @@
           "type": "boolean",
           "default": false,
           "description": "%configuration.openrouter.freeModelsOnly%"
+        },
+        "nova.agents.novaAgent.localEndpoints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "http://127.0.0.1:11434/v1",
+            "http://127.0.0.1:1234/v1"
+          ],
+          "markdownDescription": "%configuration.novaAgent.localEndpoints%"
+        },
+        "nova.agents.novaAgent.defaultModel": {
+          "type": "string",
+          "default": "",
+          "description": "%configuration.novaAgent.defaultModel%"
+        },
+        "nova.agents.novaAgent.memory.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%configuration.novaAgent.memory%"
+        },
+        "nova.agents.novaAgent.subagents.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%configuration.novaAgent.subagents%"
         }
       }
     },
@@ -572,6 +645,13 @@
           "fontCharacter": "\\E01C"
         }
       },
+      "nova-logo-nova": {
+        "description": "nova logo",
+        "default": {
+          "fontPath": "./media/nova-logos.woff",
+          "fontCharacter": "\\E02C"
+        }
+      },
       "nova-logo-nvidia": {
         "description": "nvidia logo",
         "default": {
@@ -678,5 +758,8 @@
         }
       }
     }
+  },
+  "dependencies": {
+    "@cline/sdk": "0.2.2"
   }
 }

@@ -56,7 +56,7 @@ import { CHAT_PROVIDER_ID } from '../../../common/participants/chatParticipantCo
 import { IChatModelReference, IChatService } from '../../../common/chatService/chatService.js';
 import { IChatSessionsService, localChatSessionType } from '../../../common/chatSessionsService.js';
 import { LocalChatSessionUri, getChatSessionType, getNewChatSessionResource, isUntitledChatSession } from '../../../common/model/chatUri.js';
-import { ChatAgentLocation, ChatConfiguration, ChatModeKind, getDefaultNewChatSessionType, getDefaultNewChatSessionTypeAndReasonFromServices, getLocalFallbackSessionTypeSelectionReason, SessionTypeSelectionReason } from '../../../common/constants.js';
+import { ChatAgentLocation, ChatConfiguration, ChatModeKind, getComputedDefaultSessionType, getDefaultNewChatSessionType, getDefaultNewChatSessionTypeAndReasonFromServices, getLocalFallbackSessionTypeSelectionReason, NOVA_AGENT_SESSION_TYPE, SessionTypeSelectionReason } from '../../../common/constants.js'; // NOVA: getComputedDefaultSessionType, NOVA_AGENT_SESSION_TYPE
 import { AgentSessionsControl } from '../../agentSessions/agentSessionsControl.js';
 import { ACTION_ID_NEW_CHAT } from '../../actions/chatActions.js';
 import { ChatWidget, layoutChatWidgetForInputHeight } from '../../widget/chatWidget.js';
@@ -200,8 +200,8 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate, ICha
 		// NOVA: chat tabs, restored together with the last session
 		this.chatTabs = this._register(this.instantiationService.createInstance(ChatViewTabs, {
 			loadSession: resource => this.loadSession(resource),
-			// NOVA: a new tab starts blank (Local, no provider or model chosen), not with the provider used last.
-			newSession: () => this.startNewLocalSession(),
+			// NOVA: a new tab starts with the Nova Agent (blank Local when it is not available), not with the provider used last.
+			newSession: () => this.startNewNovaTabSession(),
 			newSessionOfType: resource => this.loadSession(resource, 'explicitOverride'),
 		}, !!(this.viewState.sessionResource || this.viewState.sessionId)));
 		this.sessionsViewerVisible = false; // will be updated from layout code
@@ -295,6 +295,9 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate, ICha
 
 		// Agent changes
 		this._register(this.chatAgentService.onDidChangeAgents(() => this.onDidChangeAgents()));
+
+		// NOVA: the first chat of the window opens before nova-agent-bridge registers the Nova Agent; switch it once it registers
+		this._register(this.chatSessionsService.onDidChangeAvailability(() => this.switchBlankChatToNovaAgent()));
 
 		// Session changes
 		this._register(this.chatSessionsService.onDidCommitSession(async (e) => {
@@ -1280,6 +1283,28 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate, ICha
 		this._applyModelCts.value?.cancel();
 		const ref = this.chatService.startNewLocalSession(ChatAgentLocation.Chat, { debugOwner: 'ChatViewPane#startNewLocalSession', sessionTypeSelectionReason });
 		return this.showModel(CancellationToken.None, ref);
+	}
+
+	private novaAgentChecked = false;
+
+	/** NOVA: when the Nova Agent registers, an untouched blank Local chat (opened before it existed) becomes a Nova Agent chat, once per view. */
+	private async switchBlankChatToNovaAgent(): Promise<void> {
+		if (this.novaAgentChecked || !this.chatSessionsService.getChatSessionContribution(NOVA_AGENT_SESSION_TYPE)) {
+			return;
+		}
+		this.novaAgentChecked = true;
+		await this.restoringSession;
+		const model = this._widget?.viewModel?.model;
+		if (!model || getChatSessionType(model.sessionResource) !== localChatSessionType || model.hasRequests || this._widget.getInput().trim()) {
+			return;
+		}
+		await this.startNewNovaTabSession();
+	}
+
+	/** NOVA: a new chat tab starts a session of the computed default type (the Nova Agent), or a blank Local one when it is not available. */
+	private async startNewNovaTabSession(): Promise<IChatModel | undefined> {
+		const defaultType = getComputedDefaultSessionType(this.configurationService, this.chatSessionsService, this.workspaceContextService.getWorkspace(), this.agentHostEnablementService.enabled.get(), this.agentHostEnablementService.managedSandboxEnforced.get());
+		return defaultType === NOVA_AGENT_SESSION_TYPE ? this.loadSession(getNewChatSessionResource(defaultType), 'explicitOverride') : this.startNewLocalSession();
 	}
 
 	/**

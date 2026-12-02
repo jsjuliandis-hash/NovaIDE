@@ -96,8 +96,10 @@
 		const dependencies = Object.keys(require('../../../package.json').dependencies).sort();
 		const optionalDependencies = Object.keys(require('../../../package.json').optionalDependencies).sort();
 		const dependenciesRemote = Object.keys(require('../../../remote/package.json').dependencies).sort();
+		// NOVA: @github/copilot-sdk is only a devDependency now (not shipped), but the agent host Copilot tests still import it
+		const devDependenciesForTests = ['@github/copilot-sdk'];
 
-		for (const name of new Set([].concat(builtin, dependencies, optionalDependencies, dependenciesRemote))) {
+		for (const name of new Set([].concat(builtin, dependencies, optionalDependencies, dependenciesRemote, devDependenciesForTests))) { // NOVA
 			if (unsupportedRendererModules.has(name)) {
 				continue;
 			}

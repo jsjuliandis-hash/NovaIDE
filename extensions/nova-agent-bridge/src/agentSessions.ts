@@ -11,11 +11,13 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Gateway, GatewayId, GATEWAYS } from './gateways';
 import { vendorIcon } from './vendors';
+import type { AgentConnection, AgentConnectionStart } from './agentConnection';
 import { AcpAuthMethod, AcpAvailableCommand, AcpConfigOption, AcpConnection, AcpContentBlock, AcpError, AcpNewSessionResult, AcpPermissionOption, AcpPromptResult, AcpRequestHandlers, AcpSessionUpdate } from './acp';
 import { ConversationContext, decideAutoCompact, formatTokenCount, modelsUsed, requestProcessedTokens, UsageSemantics } from './contextAccounting';
 import { AcpToolContentItem, diffText, inlineCode, shortText, toolOutputText } from './activityLog';
 import { buildSummaryRequest, chooseTitle, clampSummaryChars, cleanSummary, DEFAULT_SUMMARY_CHARS, NOVA_COMPACT_COMMAND, NOVA_LOADED_COMMAND, NOVA_SAVE_COMMAND, parseCompactCommand, splitTitle, wrapSummary } from './novaCompact';
 import { formatMetrics, RecentMetrics, RequestKind, RequestMetrics } from './requestMetrics';
+import { remotePermissions } from './remotePermissions';
 import { SummaryStore } from './summaryStore';
 
 /** How much of the Nova IDE manual an agent receives with the first prompt (nova.agents.manualMode). */
@@ -43,6 +45,16 @@ export interface AgentDefinition {
 	readonly gateway?: GatewayId;
 	/** What the `usage` of a prompt result means for this agent (see contextAccounting.ts); unset when not measured. */
 	readonly usageSemantics?: UsageSemantics;
+	/** How the agent runs: an external ACP process (default) or the Nova Agent inside this extension host (Cline SDK). */
+	readonly runtime?: 'acp' | 'cline';
+	/** The agent already has the Nova IDE manual in its system prompt, so the first prompt does not carry it. */
+	readonly knowsIdeManual?: boolean;
+}
+
+/** Starts an agent that runs inside this extension host (the Nova Agent) and tells when its model list changes. */
+export interface EmbeddedAgentRuntime {
+	start(handlers: AcpRequestHandlers): Promise<AgentConnectionStart>;
+	readonly onDidChangeModels: vscode.Event<void>;
 }
 
 interface SessionState {
@@ -114,7 +126,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	private readonly disposables: vscode.Disposable[] = [];
 	private readonly controller: vscode.ChatSessionItemController;
 	private readonly sessions = new Map<string, SessionState>();
-	private connection: Promise<AcpConnection> | undefined;
+	private connection: Promise<AgentConnection> | undefined;
 	/** Config options reported by the agent for new sessions (from the first session/new). */
 	private configOptions: readonly AcpConfigOption[] | undefined;
 	/** A session created ahead of time to discover the config options, reused by the next new chat (if the tool profile still matches). */
@@ -131,7 +143,11 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	/** A saved summary that the next new chat of this agent starts from (set by `/nova-save` and "Resume Saved Conversation"). */
 	private queuedSummary: { readonly summary: string; readonly queuedAt: number; readonly options: ReadonlyMap<string, string>; readonly code: number; readonly title: string } | undefined;
 
-	constructor(private readonly agent: AgentDefinition, private readonly secrets: vscode.SecretStorage, private readonly log: vscode.LogOutputChannel, private readonly metrics: RecentMetrics, private readonly store: SummaryStore) {
+	constructor(private readonly agent: AgentDefinition, private readonly secrets: vscode.SecretStorage, private readonly log: vscode.LogOutputChannel, private readonly metrics: RecentMetrics, private readonly store: SummaryStore, private readonly embedded?: EmbeddedAgentRuntime) {
+		if (embedded) {
+			// NOVA: a provider or local model was added or removed; new chats get the new model list.
+			this.disposables.push(embedded.onDidChangeModels(() => this.refreshOptions()));
+		}
 		this.controller = vscode.chat.createChatSessionItemController(agent.type, async () => {
 			this.controller.items.replace([...this.sessions.values()].map(s => s.item));
 		});
@@ -252,14 +268,22 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 
 	// --- agent process -------------------------------------------------------------------
 
-	private getConnection(): Promise<AcpConnection> {
+	private getConnection(): Promise<AgentConnection> {
 		if (!this.connection) {
 			const config = vscode.workspace.getConfiguration(this.agent.settingsSection);
 			const command = config.get<string>('command') || this.agent.defaultCommand;
 			const args = config.get<string[]>('args') ?? [...this.agent.defaultArgs];
 			const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-			this.log.info(`[${this.agent.label}] starting ${command} ${args.join(' ')}`);
-			const connection = this.readAgentEnv().then(env => AcpConnection.start(command, args, cwd, env, this.createHandlers(), this.log)).then(({ connection, authMethods, imagePrompts }) => {
+			let started: Promise<AgentConnectionStart>;
+			if (this.agent.runtime === 'cline' && this.embedded) {
+				// NOVA: the Nova Agent runs inside this extension host; no process to start.
+				this.log.info(`[${this.agent.label}] starting the embedded agent`);
+				started = this.embedded.start(this.createHandlers());
+			} else {
+				this.log.info(`[${this.agent.label}] starting ${command} ${args.join(' ')}`);
+				started = this.readAgentEnv().then(env => AcpConnection.start(command, args, cwd, env, this.createHandlers(), this.log));
+			}
+			const connection = started.then(({ connection, authMethods, imagePrompts }) => {
 				this.authMethods = authMethods;
 				this.imagePrompts = imagePrompts;
 				connection.onDidUpdate(({ update }) => {
@@ -311,6 +335,15 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 			this.setConfigOptions(options);
 		}
 		return result;
+	}
+
+	/** Forgets the options of new sessions and discovers them again (the Nova Agent's model list changed). */
+	private refreshOptions(): void {
+		this.spareSession = undefined;
+		this.configOptions = undefined;
+		if (this.connection) {
+			void this.warmUp();
+		}
 	}
 
 	private async warmUp(): Promise<void> {
@@ -412,7 +445,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		this.controller.items.add(state.item);
 
 		const startedAt = Date.now();
-		let connection: AcpConnection;
+		let connection: AgentConnection;
 		let modelChange: string | undefined;
 		try {
 			if (!await this.ensureGatewayKey()) {
@@ -511,7 +544,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	 * streamed into the chat; without it (summaries, compacts) the agent's text is only collected. Every run is
 	 * measured and added to the tab's context accounting, even when it fails.
 	 */
-	private async runPrompt(connection: AcpConnection, state: SessionState, prompt: AcpContentBlock[], stream: vscode.ChatResponseStream, token: vscode.CancellationToken, options: {
+	private async runPrompt(connection: AgentConnection, state: SessionState, prompt: AcpContentBlock[], stream: vscode.ChatResponseStream, token: vscode.CancellationToken, options: {
 		readonly kind: RequestKind;
 		readonly render: boolean;
 		readonly shape: { readonly messageChars: number; readonly manualChars: number; readonly summaryChars?: number; readonly attachments: number };
@@ -641,7 +674,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	}
 
 	/** Compacts the conversation before the user's message when it passed the configured limit (off by default). */
-	private async autoCompact(connection: AcpConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<void> {
+	private async autoCompact(connection: AgentConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<void> {
 		const options = this.autoCompactOptions();
 		const decision = decideAutoCompact(state.conversation, options);
 		if (!decision.compact) {
@@ -666,7 +699,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	 * Asks the agent, in the current session, for the hand-off summary of the conversation (not shown in the chat).
 	 * Undefined when there is nothing to summarize or the agent did not return a usable summary; the user is told why.
 	 */
-	private async summarize(connection: AcpConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken, focus: string, modelChange: string | undefined, progress: string, failure: string): Promise<{ readonly summary: string; readonly title: string; readonly maxChars: number } | undefined> {
+	private async summarize(connection: AgentConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken, focus: string, modelChange: string | undefined, progress: string, failure: string): Promise<{ readonly summary: string; readonly title: string; readonly maxChars: number } | undefined> {
 		if (!state.manualSent) {
 			stream.markdown(vscode.l10n.t('_There is nothing to summarize yet in this conversation._') + '\n\n');
 			return undefined;
@@ -705,7 +738,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	 * goes on in a new agent session with the same options, whose first prompt carries the manual and the summary.
 	 * The visible chat history stays as it is. On any failure the conversation stays in the current session.
 	 */
-	private async novaCompact(connection: AcpConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken, focus: string, modelChange: string | undefined): Promise<boolean> {
+	private async novaCompact(connection: AgentConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken, focus: string, modelChange: string | undefined): Promise<boolean> {
 		const contextBefore = state.conversation.lastContext;
 		const failure = vscode.l10n.t('the conversation goes on in the same session');
 		const summarized = await this.summarize(connection, state, stream, token, focus, modelChange, vscode.l10n.t('Summarizing the conversation to go on in a new {0} session…', this.agent.label), failure);
@@ -747,7 +780,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	 * clears the chat, and the first message of the new chat carries the summary. Nothing is switched here, so on any
 	 * failure the conversation stays as it is. The model is only used for the summary: loading it again costs no model call.
 	 */
-	private async novaSave(connection: AcpConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken, focus: string, modelChange: string | undefined): Promise<boolean> {
+	private async novaSave(connection: AgentConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken, focus: string, modelChange: string | undefined): Promise<boolean> {
 		const contextBefore = state.conversation.lastContext;
 		const failure = vscode.l10n.t('the chat stays as it is');
 		const summarized = await this.summarize(connection, state, stream, token, focus, modelChange, vscode.l10n.t('Summarizing and saving the conversation…'), failure);
@@ -791,7 +824,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	}
 
 	/** The agent's own `/compact` (auto compact in `native` mode), when the agent offers it. */
-	private async nativeCompact(connection: AcpConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<boolean> {
+	private async nativeCompact(connection: AgentConnection, state: SessionState, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<boolean> {
 		if (!this.commands.some(command => command.name === 'compact')) {
 			this.log.info(`[${this.agent.label}] auto compact skipped: the agent does not offer /compact`);
 			return false;
@@ -836,7 +869,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	private async readIdeManual(): Promise<string | undefined> {
 		const config = vscode.workspace.getConfiguration('nova.agents');
 		const mode = config.get<ManualMode>('manualMode', 'compact');
-		if (!config.get<boolean>('injectIdeManual', true) || mode === 'off') {
+		if (!config.get<boolean>('injectIdeManual', true) || mode === 'off' || this.agent.knowsIdeManual) {
 			return undefined;
 		}
 		let manual: string | undefined;
@@ -852,7 +885,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	}
 
 	/** Sends the picker choices that changed to the agent; returns "old → new" when the model changed. */
-	private async applyOptions(connection: AcpConnection, state: SessionState, inputState: vscode.ChatSessionInputState): Promise<string | undefined> {
+	private async applyOptions(connection: AgentConnection, state: SessionState, inputState: vscode.ChatSessionInputState): Promise<string | undefined> {
 		let modelChange: string | undefined;
 		for (const group of inputState.groups) {
 			const value = group.selected?.id;
@@ -877,13 +910,13 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	}
 
 	/** Gives a new agent session the options the tab ran with (after a Nova compact). */
-	private async restoreOptions(connection: AcpConnection, acpSessionId: string, applied: ReadonlyMap<string, string>): Promise<void> {
+	private async restoreOptions(connection: AgentConnection, acpSessionId: string, applied: ReadonlyMap<string, string>): Promise<void> {
 		for (const [id, value] of applied) {
 			await this.setOption(connection, acpSessionId, id, value);
 		}
 	}
 
-	private async setOption(connection: AcpConnection, acpSessionId: string, id: string, value: string): Promise<void> {
+	private async setOption(connection: AgentConnection, acpSessionId: string, id: string, value: string): Promise<void> {
 		if (id === LEGACY_MODEL_ID) {
 			await connection.request('session/set_model', { sessionId: acpSessionId, modelId: value });
 		} else if (id === LEGACY_MODE_ID) {
@@ -1191,13 +1224,9 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 				const title = toolCall.title ?? toolCall.kind ?? '';
 				const target = toolCall.locations?.[0]?.path;
 				const detail = target ? vscode.workspace.asRelativePath(target) : undefined;
-				const choice = await vscode.window.showWarningMessage(
-					vscode.l10n.t('{0} wants to run: {1}', this.agent.label, title),
-					{ modal: true, detail },
-					...options.map(o => o.name)
-				);
-				const selected = options.find(o => o.name === choice);
-				return selected ? { outcome: { outcome: 'selected', optionId: selected.optionId } } : { outcome: { outcome: 'cancelled' } };
+				// Asked on the desktop and on a paired phone (Nova Remote) at once; the first answer wins.
+				const optionId = await remotePermissions.ask(this.agent.label, title, detail, options);
+				return optionId !== undefined ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } };
 			},
 			readTextFile: async ({ path: file, line, limit }) => {
 				const uri = vscode.Uri.file(file);
@@ -1304,7 +1333,7 @@ function readToolProfile(): ToolProfile {
  * every tool, /mcp/code and /mcp/browser list fewer (each tool description costs context on
  * every model call).
  */
-function readNovaBrowserMcpServers(toolProfile: ToolProfile): unknown[] {
+export function readNovaBrowserMcpServers(toolProfile: ToolProfile = readToolProfile()): unknown[] {
 	try {
 		const bridge = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.nova-ide', 'bridge.json'), 'utf8')) as { url?: string; token?: string };
 		if (!bridge.url || !bridge.token) {

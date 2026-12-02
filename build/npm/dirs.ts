@@ -15,7 +15,7 @@ export const dirs = [
 	'build/vite',
 	'extensions',
 	'extensions/configuration-editing',
-	'extensions/copilot',
+	// NOVA: 'extensions/copilot' removed, the built-in Copilot extension is not built nor shipped
 	'extensions/css-language-features',
 	'extensions/css-language-features/server',
 	'extensions/debug-auto-launch',
@@ -41,6 +41,7 @@ export const dirs = [
 	'extensions/mermaid-markdown-features',
 	'extensions/microsoft-authentication',
 	'extensions/notebook-renderers',
+	'extensions/nova-agent-bridge', // NOVA
 	'extensions/nova-browser-bridge', // NOVA
 	'extensions/npm',
 	'extensions/php-language-features',

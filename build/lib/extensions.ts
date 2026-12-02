@@ -137,7 +137,8 @@ function fromLocalNormal(extensionPath: string): Stream {
 					path: filePath,
 					stat: fs.statSync(filePath),
 					base: extensionPath,
-					contents: fs.createReadStream(filePath)
+					// NOVA: read into a buffer; a read stream per file opened thousands of files at once (EMFILE with nova-agent-bridge's node_modules)
+					contents: fs.readFileSync(filePath)
 				}));
 
 			es.readArray(files).pipe(result);

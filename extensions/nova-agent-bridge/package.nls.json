@@ -57,5 +57,18 @@
 	"configuration.autoCompact.providers": "Agents that may be compacted automatically. Empty means all of them.",
 	"configuration.autoCompact.mode": "How the automatic compact is done.",
 	"configuration.autoCompact.mode.nova": "Nova compact: the agent writes a structured summary (request, files, key facts, pending work) and the conversation goes on in a new agent session that starts from it. Works the same way for every agent.",
-	"configuration.autoCompact.mode.native": "The agent's own /compact (Claude Code, Codex). The manual is sent again afterwards."
+	"configuration.autoCompact.mode.native": "The agent's own /compact (Claude Code, Codex). The manual is sent again afterwards.",
+	"chatSessions.novaAgent.description": "Nova's own agent, built into the IDE (Cline SDK): local models or any provider with your key",
+	"chatSessions.novaAgent.welcomeMessage": "Chat with the Nova Agent. It runs inside Nova IDE with a local model or a provider you add with \"Nova Agent: Add Model Provider\".",
+	"chatSessions.novaAgent.inputPlaceholder": "Ask the Nova Agent to build, fix or explain something",
+	"command.novaAgent.addProvider": "Add Model Provider",
+	"command.novaAgent.removeProvider": "Remove Model Provider",
+	"command.novaAgent.editPersona": "Edit Persona",
+	"command.novaAgent.openMemory": "Open Memory",
+	"command.novaAgent.openSkills": "Open Skills Folder",
+	"command.novaAgent.schedules": "Scheduled Tasks",
+	"configuration.novaAgent.localEndpoints": "Addresses of local OpenAI-compatible servers (llama.cpp, Ollama, LM Studio...) whose models the Nova Agent lists in the model picker, e.g. `http://127.0.0.1:11434/v1`. Servers that are off are skipped.",
+	"configuration.novaAgent.defaultModel": "Model new Nova Agent chats start with (a value of the model picker). Empty means the last model you picked.",
+	"configuration.novaAgent.memory": "Long-term memory of the Nova Agent: it keeps short notes about you and your projects between sessions and reads them at the start of each new chat.",
+	"configuration.novaAgent.subagents": "Let the Nova Agent hand independent parts of a big task to subagents (each with its own context). Their tool calls show in the activity panel."
 }
