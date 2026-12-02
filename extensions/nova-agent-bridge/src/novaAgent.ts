@@ -113,7 +113,7 @@ export class NovaAgentRuntime implements vscode.Disposable {
 		const endpoints = vscode.workspace.getConfiguration(SETTINGS).get<string[]>('localEndpoints', []);
 		const local = await discoverLocalModels(endpoints, (url, init) => fetch(url, init));
 		const providers = this.providers();
-		const catalog = (await Promise.all(providers.map(provider => catalogModels(loaded, provider)))).flat();
+		const catalog = (await Promise.all(providers.map(provider => catalogModels(loaded, provider, (url, init) => fetch(url, init))))).flat();
 		return [...local, ...catalog];
 	}
 
@@ -172,7 +172,7 @@ export class NovaAgentRuntime implements vscode.Disposable {
 		}
 		const entry: NovaProviderEntry = { providerId: provider.id, name: provider.name, ...baseUrl ? { baseUrl: baseUrl.trim().replace(/\/+$/, '') } : {} };
 		await this.context.globalState.update(PROVIDERS_KEY, [...this.providers().filter(p => p.providerId !== provider.id), entry]);
-		const count = (await catalogModels(sdk, entry)).length;
+		const count = (await catalogModels(sdk, entry, (url, init) => fetch(url, init))).length;
 		this.log.info(`[Nova Agent] provider ${provider.id} added (${count} models)`);
 		this.modelsChanged.fire();
 		void vscode.window.showInformationMessage(vscode.l10n.t('{0} added: {1} models in the Nova Agent model picker of new chats.', provider.name, count));

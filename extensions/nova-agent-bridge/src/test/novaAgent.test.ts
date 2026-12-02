@@ -15,7 +15,7 @@ import { novaToolPolicies, toClineInput, toClineMcpSettings } from '../cline/cli
 import { absolutizePaths, CLINE_TOOL_KINDS, ClineTurnTranslator, describeClineTool, stopReasonOf } from '../cline/clineEvents';
 import { cronMatches, formatScheduleSpec, nextRun, parseScheduleSpec } from '../cline/cronSchedule';
 import { MEMORY_LIMITS, NovaMemory } from '../cline/novaMemory';
-import { parseLocalModels, selectCatalogModels } from '../cline/novaModels';
+import { parseLocalModels, parseOpenRouterModels, selectCatalogModels } from '../cline/novaModels';
 import { buildSystemPrompt, DEFAULT_SOUL } from '../cline/novaPrompt';
 
 const cwd = path.resolve('/work/project');
@@ -133,6 +133,29 @@ test('local models from an OpenAI-compatible /models answer; catalog models filt
 		{ id: 'tts', releaseDate: '2026-11-04', operation: 'speech' }
 	]);
 	assert.deepStrictEqual(selected.map(m => m.id), ['new', 'old']);
+});
+
+test('catalog models: free models skip the cap; OpenRouter live catalog keeps text models with tools', () => {
+	const paid = Array.from({ length: 40 }, (_, i) => ({ id: `paid-${String(i).padStart(2, '0')}`, releaseDate: `2026-11-${String(i % 28 + 1).padStart(2, '0')}`, capabilities: ['tools'] }));
+	const selected = selectCatalogModels([...paid, { id: 'old/model:free', releaseDate: '2024-01-01', capabilities: ['tools'] }, { id: 'openrouter/free', capabilities: ['tools'] }]);
+	assert.deepStrictEqual([selected.length, selected[0].id, selected[1].id], [27, 'old/model:free', 'openrouter/free']);
+	assert.strictEqual(selectCatalogModels(paid, Infinity).length, 40, 'no cap for the live OpenRouter catalog');
+	const live = parseOpenRouterModels({
+		data: [
+			{ id: 'a/b:free', name: 'A B', created: 1764633600, context_length: 131072, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'], architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } },
+			{ id: 'openrouter/free', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] },
+			{ id: 'no-tools:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: [] },
+			{ id: 'music', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'], architecture: { output_modalities: ['text', 'audio'] } },
+			{ id: 'paid', pricing: { prompt: '0.000001', completion: '0.000002' }, supported_parameters: ['tools'] },
+			{ id: 'image-gen', supported_parameters: ['tools'], architecture: { output_modalities: ['image', 'text'] } },
+			{ id: 'video-gen', supported_parameters: ['tools'], architecture: { output_modalities: ['video'] } }
+		]
+	});
+	assert.deepStrictEqual(live.map(m => [m.id, m.contextWindow, m.capabilities, m.releaseDate]), [
+		['a/b:free', 131072, ['tools', 'images'], '2025-12-02'],
+		['openrouter/free', undefined, ['tools'], undefined],
+		['paid', undefined, ['tools'], undefined]
+	]);
 });
 
 test('system prompt: persona, Nova rules, manual and memory', () => {
