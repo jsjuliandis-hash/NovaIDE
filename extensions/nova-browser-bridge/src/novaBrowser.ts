@@ -16,7 +16,7 @@
 import * as vscode from 'vscode';
 // playwright-core has no bundled browsers; we only ever attach to an existing
 // Chromium view via connectOverCDP, never launch one.
-import type { Browser, ConnectOverCDPTransport, Locator, Page } from 'playwright-core';
+import type { Browser, CDPSession, ConnectOverCDPTransport, Locator, Page } from 'playwright-core';
 import { markActiveEditorOpenedByAgent } from './agentTabs';
 import { FIELD_TIMEOUT_MS, fillFormFields, maskSecrets, PASSWORD_VALUES_SCRIPT, type INovaFillFormResult, type INovaFormField } from './formFill';
 import { describeLimit, limitLines } from './server/textLimit';
@@ -198,6 +198,21 @@ export class NovaBrowser implements vscode.Disposable {
 			throw new Error('No Integrated Browser page is open. Open one first (browser_open / nova-browser open).');
 		}
 		return tab.startCDPSession();
+	}
+
+	/**
+	 * A raw CDP session on the page itself (target already attached), for Nova Remote:
+	 * screencast frames and touch/keyboard input from the phone. The caller detaches it.
+	 */
+	async pageCDPSession(pageId: string): Promise<CDPSession> {
+		const { page } = await this._connect(pageId);
+		return page.context().newCDPSession(page);
+	}
+
+	/** Goes back (`-1`) or forward (`1`) in the page history; does nothing at either end. */
+	async goHistory(pageId: string, delta: -1 | 1): Promise<void> {
+		const { page } = await this._connect(pageId);
+		await (delta < 0 ? page.goBack({ timeout: 15_000 }) : page.goForward({ timeout: 15_000 }));
 	}
 
 	/** Attaches Playwright now, so reloads/HMR updates are recorded before anyone asks for them. */

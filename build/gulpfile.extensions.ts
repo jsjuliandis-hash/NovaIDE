@@ -81,6 +81,7 @@ const compilations = [
 	'extensions/npm/tsconfig.json',
 	'extensions/nova-agent-bridge/tsconfig.json', // NOVA
 	'extensions/nova-browser-bridge/tsconfig.json', // NOVA
+	'extensions/nova-remote/tsconfig.json', // NOVA
 	'extensions/php-language-features/tsconfig.json',
 	'extensions/references-view/tsconfig.json',
 	'extensions/search-result/tsconfig.json',

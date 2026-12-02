@@ -43,6 +43,7 @@ export const dirs = [
 	'extensions/notebook-renderers',
 	'extensions/nova-agent-bridge', // NOVA
 	'extensions/nova-browser-bridge', // NOVA
+	'extensions/nova-remote', // NOVA
 	'extensions/npm',
 	'extensions/php-language-features',
 	'extensions/references-view',

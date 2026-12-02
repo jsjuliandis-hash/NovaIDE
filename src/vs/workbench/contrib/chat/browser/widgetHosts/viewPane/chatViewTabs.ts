@@ -31,6 +31,7 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../../../
 import { IView } from '../../../../../common/views.js';
 import { IViewsService } from '../../../../../services/views/common/viewsService.js';
 import { ChatContextKeys } from '../../../common/actions/chatContextKeys.js';
+import { ChatAgentLocation } from '../../../common/constants.js';
 import { IChatModelReference, IChatService } from '../../../common/chatService/chatService.js';
 import { IChatSessionProviderOptionItem, IChatSessionsService, localChatSessionType } from '../../../common/chatSessionsService.js';
 import { IChatModel } from '../../../common/model/chatModel.js';
@@ -839,6 +840,137 @@ registerAction2(class extends Action2 {
 	async run(accessor: ServicesAccessor, text?: string): Promise<void> {
 		if (typeof text === 'string' && text) {
 			await accessor.get(IChatWidgetService).lastFocusedWidget?.acceptInput(text);
+		}
+	}
+});
+
+// Nova Remota (extensions/nova-remote): the phone/notebook panel reads and drives the same chat tabs the desktop shows.
+
+/** Longest response text handed to the remote panel per message; the start is cut, so the newest part stays. */
+const REMOTE_MAX_RESPONSE_CHARS = 200_000;
+
+function remoteTab(viewsService: IViewsService, tabId: unknown): { tabs: ChatViewTabs; tab: IChatViewTab; index: number } | undefined {
+	const tabs = getChatTabs(viewsService);
+	const index = tabs?.tabs.findIndex(t => t.id === tabId) ?? -1;
+	return tabs && index >= 0 ? { tabs, tab: tabs.tabs[index], index } : undefined;
+}
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: 'workbench.action.chat.nova.remote.tabs', title: localize2('nova.remote.tabs', "List Chat Tabs for Nova Remote"), f1: false });
+	}
+	async run(accessor: ServicesAccessor): Promise<object> {
+		const viewsService = accessor.get(IViewsService);
+		let tabs = getChatTabs(viewsService);
+		if (!tabs) {
+			await viewsService.openView(ChatViewId, false);
+			tabs = getChatTabs(viewsService);
+		}
+		if (!tabs) {
+			return { active: -1, tabs: [] };
+		}
+		return {
+			active: tabs.tabs[tabs.activeIndex]?.id ?? -1,
+			tabs: tabs.tabs.map(tab => ({
+				id: tab.id,
+				label: tabs.getLabel(tab),
+				agent: tabs.getAgentName(tab),
+				model: tabs.getModelName(tab),
+				running: tab.running,
+				needsInput: tab.needsInput,
+				unseen: tab.unseen,
+				requests: tab.ref.value?.object.getRequests().length ?? 0,
+			})),
+		};
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: 'workbench.action.chat.nova.remote.transcript', title: localize2('nova.remote.transcript', "Read a Chat Tab for Nova Remote"), f1: false });
+	}
+	async run(accessor: ServicesAccessor, tabId?: number): Promise<object | undefined> {
+		const found = remoteTab(accessor.get(IViewsService), tabId);
+		if (!found) {
+			return undefined;
+		}
+		const model = found.tab.ref.value?.object;
+		return {
+			id: found.tab.id,
+			running: found.tab.running,
+			needsInput: found.tab.needsInput,
+			messages: (model?.getRequests() ?? []).map(request => {
+				const response = request.response;
+				let text = response?.response.toString() ?? '';
+				if (text.length > REMOTE_MAX_RESPONSE_CHARS) {
+					text = '…\n\n' + text.slice(text.length - REMOTE_MAX_RESPONSE_CHARS);
+				}
+				return {
+					id: request.id,
+					timestamp: request.timestamp,
+					prompt: request.message.text,
+					response: text,
+					complete: response?.isComplete ?? false,
+					canceled: response?.isCanceled ?? false,
+					waiting: response?.isPendingConfirmation.get()?.detail ?? (response?.isPendingConfirmation.get() ? '' : undefined),
+				};
+			}),
+		};
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: 'workbench.action.chat.nova.remote.send', title: localize2('nova.remote.send', "Send to a Chat Tab from Nova Remote"), f1: false });
+	}
+	/** Shows the tab on the desktop too, so the message lands in the widget that owns the session (as if typed there). */
+	async run(accessor: ServicesAccessor, tabId?: number, text?: string): Promise<{ sent: boolean; error?: string }> {
+		const viewsService = accessor.get(IViewsService);
+		const chatWidgetService = accessor.get(IChatWidgetService);
+		const found = remoteTab(viewsService, tabId);
+		if (!found) {
+			return { sent: false, error: 'No such tab.' };
+		}
+		if (typeof text !== 'string' || !text.trim()) {
+			return { sent: false, error: 'Empty message.' };
+		}
+		await viewsService.openView(ChatViewId, false);
+		if (found.tabs.activeIndex !== found.index) {
+			await found.tabs.activate(found.index);
+		}
+		const resource = found.tab.resource;
+		const widget = (resource && chatWidgetService.getWidgetBySessionResource(resource)) || chatWidgetService.getWidgetsByLocations(ChatAgentLocation.Chat)[0];
+		if (!widget) {
+			return { sent: false, error: 'The Chat view is not available.' };
+		}
+		await widget.acceptInput(text, { preserveFocus: true });
+		return { sent: true };
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: 'workbench.action.chat.nova.remote.cancel', title: localize2('nova.remote.cancel', "Stop a Chat Tab from Nova Remote"), f1: false });
+	}
+	async run(accessor: ServicesAccessor, tabId?: number): Promise<void> {
+		const found = remoteTab(accessor.get(IViewsService), tabId);
+		const resource = found?.tab.ref.value?.object.sessionResource ?? found?.tab.resource;
+		if (resource) {
+			await accessor.get(IChatService).cancelCurrentRequestForSession(resource, 'novaRemote');
+		}
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: 'workbench.action.chat.nova.remote.activate', title: localize2('nova.remote.activate', "Show a Chat Tab from Nova Remote"), f1: false });
+	}
+	async run(accessor: ServicesAccessor, tabId?: number): Promise<void> {
+		const viewsService = accessor.get(IViewsService);
+		const found = remoteTab(viewsService, tabId);
+		if (found) {
+			await viewsService.openView(ChatViewId, false);
+			await found.tabs.activate(found.index);
 		}
 	}
 });

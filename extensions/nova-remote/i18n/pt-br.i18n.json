@@ -1,0 +1,50 @@
+{
+	"version": "1.0.0",
+	"contents": {
+		"package": {
+			"displayName": "Nova Remota",
+			"description": "Acompanhe e controle a Nova IDE do PC pelo celular ou notebook: pastas, visualizador de arquivos, chat, terminal e navegador integrado.",
+			"command.enable": "Nova Remota: Ligar",
+			"command.disable": "Nova Remota: Desligar",
+			"command.pair": "Nova Remota: Parear Aparelho",
+			"command.devices": "Nova Remota: Gerenciar Aparelhos Pareados",
+			"command.setupTailscale": "Nova Remota: Publicar no Tailscale",
+			"command.showLog": "Nova Remota: Mostrar Log",
+			"config.title": "Nova Remota",
+			"config.enabled": "Liga o servidor da Nova Remota (só em 127.0.0.1; o Tailscale ou um túnel leva até os seus aparelhos). Aparelhos pareados podem ler o workspace, usar o chat e digitar nos terminais.",
+			"config.port": "Porta TCP local do servidor da Nova Remota. O Tailscale Serve encaminha para esta porta.",
+			"config.allowedHosts": "Nomes de host extras que o servidor da Nova Remota aceita, além de `localhost` e `*.ts.net` (por exemplo o host de um Cloudflare Tunnel).",
+			"config.allowTerminalInput": "Permite que aparelhos pareados digitem nos terminais integrados."
+		},
+		"bundle": {
+			"Choose a Device to Unpair": "Escolha o aparelho para desparear",
+			"Copy Link": "Copiar Link",
+			"Device unpaired. It needs a new pairing code to come back.": "Aparelho despareado. Para voltar, ele vai precisar de um código novo.",
+			"Install Tailscale (winget install Tailscale.Tailscale), log in, and install the Tailscale app on the phone and notebook with the same account. Then run this command again.": "Instale o Tailscale (winget install Tailscale.Tailscale), faça login e instale o app do Tailscale no celular e no notebook com a mesma conta. Depois rode este comando de novo.",
+			"Manage Paired Devices": "Gerenciar Aparelhos Pareados",
+			"No device is paired with Nova Remote.": "Nenhum aparelho está pareado com a Nova Remota.",
+			"Nova Remote": "Nova Remota",
+			"Nova Remote could not start: {0}": "A Nova Remota não conseguiu iniciar: {0}",
+			"Nova Remote is on (port {0}). No device connected.": "Nova Remota ligada (porta {0}). Nenhum aparelho conectado.",
+			"Nova Remote is on: {0} device(s) connected.": "Nova Remota ligada: {0} aparelho(s) conectado(s).",
+			"Nova Remote is published on your tailnet: {0}": "A Nova Remota está publicada na sua rede Tailscale: {0}",
+			"Nova Remote: \"{0}\" is now paired with this computer.": "Nova Remota: \"{0}\" agora está pareado com este computador.",
+			"On the phone or notebook (with Tailscale on, same account), open {0} and type the code {1}. The code works once, for 10 minutes.": "No celular ou notebook (com o Tailscale ligado, mesma conta), abra {0} e digite o código {1}. O código vale uma vez, por 10 minutos.",
+			"Only devices logged in to your Tailscale account reach this address, and each one still needs a pairing code (\"Nova Remote: Pair a Device\"). To stop publishing, run: tailscale serve reset": "Só aparelhos logados na sua conta do Tailscale chegam a este endereço, e cada um ainda precisa de um código de pareamento (\"Nova Remota: Parear Aparelho\"). Para parar de publicar, rode: tailscale serve reset",
+			"Open Tailscale Download Page": "Abrir a Página de Download do Tailscale",
+			"Pair a Device": "Parear Aparelho",
+			"paired {0} · last seen {1}": "pareado em {0} · visto por último {1}",
+			"Pairing code: {0}": "Código de pareamento: {0}",
+			"Publish on Tailscale": "Publicar no Tailscale",
+			"Remote": "Remoto",
+			"Show Log": "Mostrar Log",
+			"Tailscale could not publish Nova Remote: {0}": "O Tailscale não conseguiu publicar a Nova Remota: {0}",
+			"Tailscale is installed but not logged in. Log in from the Tailscale icon in the taskbar and run this command again.": "O Tailscale está instalado, mas sem login. Entre pelo ícone do Tailscale na barra de tarefas e rode este comando de novo.",
+			"Tailscale is not publishing Nova Remote yet, so only this computer can open {0} (use \"Nova Remote: Publish on Tailscale\" for the other devices). Code: {1}. It works once, for 10 minutes.": "O Tailscale ainda não publica a Nova Remota, então só este computador abre {0} (use \"Nova Remota: Publicar no Tailscale\" para os outros aparelhos). Código: {1}. Vale uma vez, por 10 minutos.",
+			"Tailscale was not found on this computer.": "O Tailscale não foi encontrado neste computador.",
+			"Turn Off Nova Remote": "Desligar a Nova Remota",
+			"Turn on MagicDNS and HTTPS certificates in the Tailscale admin console (DNS page), then try again.": "Ative o MagicDNS e os certificados HTTPS no painel de administração do Tailscale (página DNS) e tente de novo.",
+			"Unpair All Devices": "Desparear Todos os Aparelhos"
+		}
+	}
+}

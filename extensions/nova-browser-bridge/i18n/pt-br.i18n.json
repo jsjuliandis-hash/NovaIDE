@@ -70,7 +70,8 @@
 			"Run": "Executar",
 			"Always Allow This Session": "Sempre permitir nesta sessão",
 			"An agent wants to run this command in a terminal:": "Um agente quer executar este comando em um terminal:",
-			"Process exited with code {0}": "Processo encerrado com código {0}"
+			"Process exited with code {0}": "Processo encerrado com código {0}",
+			"An agent": "Um agente"
 		}
 	}
 }

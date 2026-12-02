@@ -26,16 +26,40 @@ async function ensureTerminalCommandAllowed(command: string): Promise<void> {
 	}
 	const run = vscode.l10n.t('Run');
 	const always = vscode.l10n.t('Always Allow This Session');
-	const choice = await vscode.window.showWarningMessage(
-		vscode.l10n.t('An agent wants to run this command in a terminal:'),
-		{ modal: true, detail: command },
-		run,
-		always,
-	);
-	if (choice === always) {
+	// Through nova-agent-bridge when it is there, so a paired phone (Nova Remote) can answer too while the user is away.
+	const remote = await agentPermissions();
+	let choice: string | undefined;
+	if (remote) {
+		choice = await remote.ask(vscode.l10n.t('An agent'), command, undefined, [
+			{ optionId: 'run', name: run, kind: 'allow_once' },
+			{ optionId: 'always', name: always, kind: 'allow_always' },
+		]);
+	} else {
+		const picked = await vscode.window.showWarningMessage(
+			vscode.l10n.t('An agent wants to run this command in a terminal:'),
+			{ modal: true, detail: command },
+			run,
+			always,
+		);
+		choice = picked === always ? 'always' : picked === run ? 'run' : undefined;
+	}
+	if (choice === 'always') {
 		terminalsAllowed = true;
-	} else if (choice !== run) {
+	} else if (choice !== 'run') {
 		throw new Error('Denied: the user did not allow this terminal command.');
+	}
+}
+
+interface IAgentPermissions {
+	ask(agent: string, title: string, detail: string | undefined, options: readonly { optionId: string; name: string; kind?: string }[]): Promise<string | undefined>;
+}
+
+async function agentPermissions(): Promise<IAgentPermissions | undefined> {
+	const ext = vscode.extensions.getExtension<{ remote?: IAgentPermissions }>('nova-ide.nova-agent-bridge');
+	try {
+		return (ext?.isActive ? ext.exports : await ext?.activate())?.remote;
+	} catch {
+		return undefined;
 	}
 }
 

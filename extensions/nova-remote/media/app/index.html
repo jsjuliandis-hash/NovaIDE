@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+	<meta name="theme-color" content="#073642">
+	<meta name="color-scheme" content="dark">
+	<title>Nova Remota</title>
+	<link rel="manifest" href="/manifest.webmanifest">
+	<link rel="icon" href="/icon.svg" type="image/svg+xml">
+	<link rel="apple-touch-icon" href="/icon-192.png">
+	<link rel="stylesheet" href="/vendor/xterm.css">
+	<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+	<!-- Pairing: shown until this device has a device cookie -->
+	<section id="pair" class="pair" hidden>
+		<img src="/icon.svg" alt="" class="pair-logo">
+		<h1>Nova Remota</h1>
+		<p>No PC, rode <b>Nova: Nova Remota: Parear Aparelho</b> e digite aqui o código que aparecer.</p>
+		<form id="pair-form" autocomplete="off">
+			<label>Código <input id="pair-code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-EFGH" required></label>
+			<label>Nome deste aparelho <input id="pair-name" maxlength="60" placeholder="Celular" required></label>
+			<button type="submit" class="primary">Parear</button>
+			<p id="pair-error" class="error" role="alert"></p>
+		</form>
+	</section>
+
+	<!-- The panel -->
+	<div id="app" class="app" hidden>
+		<header class="topbar">
+			<span id="conn" class="conn" title="Conexão"></span>
+			<span id="workspace" class="workspace">Nova</span>
+			<button id="perm-badge" class="perm-badge" hidden>Permissão</button>
+			<button id="menu-btn" class="icon-btn" aria-label="Menu">⋯</button>
+		</header>
+
+		<main>
+			<!-- Chat -->
+			<section id="view-chat" class="view">
+				<nav id="chat-tabs" class="chips"></nav>
+				<div id="chat-log" class="chat-log"></div>
+				<form id="chat-form" class="composer">
+					<textarea id="chat-input" rows="1" placeholder="Mensagem para a aba…" enterkeyhint="send"></textarea>
+					<button type="button" id="chat-stop" class="danger" hidden aria-label="Parar">■</button>
+					<button type="submit" id="chat-send" class="primary" aria-label="Enviar">➤</button>
+				</form>
+			</section>
+
+			<!-- Files -->
+			<section id="view-files" class="view" hidden>
+				<nav id="crumbs" class="crumbs"></nav>
+				<ul id="file-list" class="file-list"></ul>
+			</section>
+
+			<!-- Terminal -->
+			<section id="view-term" class="view" hidden>
+				<nav id="term-tabs" class="chips"></nav>
+				<div id="term-wrap" class="term-wrap"><div id="term"></div></div>
+				<div class="keys" id="term-keys">
+					<button data-seq="\u0003">Ctrl+C</button>
+					<button data-seq="\t">Tab</button>
+					<button data-seq="\u001b[A">↑</button>
+					<button data-seq="\u001b[B">↓</button>
+					<button data-seq="\u001b">Esc</button>
+					<button data-seq="y\r">y ⏎</button>
+				</div>
+				<form id="term-form" class="composer">
+					<input id="term-input" placeholder="Comando…" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="send">
+					<button type="submit" class="primary" aria-label="Enviar">⏎</button>
+				</form>
+			</section>
+
+			<!-- Integrated Browser -->
+			<section id="view-browser" class="view" hidden>
+				<nav id="page-tabs" class="chips"></nav>
+				<form id="url-form" class="urlbar">
+					<button type="button" id="nav-back" class="icon-btn" aria-label="Voltar">‹</button>
+					<button type="button" id="nav-fwd" class="icon-btn" aria-label="Avançar">›</button>
+					<input id="url-input" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Endereço">
+					<button type="button" id="nav-reload" class="icon-btn" aria-label="Recarregar">⟳</button>
+				</form>
+				<div id="screen-wrap" class="screen-wrap">
+					<img id="screen" alt="Navegador integrado" draggable="false">
+					<p id="screen-empty" class="empty">Nenhuma página aberta no navegador integrado.</p>
+				</div>
+				<form id="type-form" class="composer">
+					<input id="type-input" placeholder="Digitar na página…" autocapitalize="off" autocomplete="off">
+					<button type="button" id="type-only" class="ghost" aria-label="Digitar sem Enter">Aa</button>
+					<button type="button" data-key="Backspace" class="icon-btn" aria-label="Apagar">⌫</button>
+					<button type="button" data-key="Tab" class="icon-btn">⇥</button>
+					<button type="submit" class="primary" aria-label="Enter">⏎</button>
+				</form>
+			</section>
+		</main>
+
+		<nav class="bottombar">
+			<button data-view="chat" class="active"><span>💬</span>Chat</button>
+			<button data-view="files"><span>📁</span>Arquivos</button>
+			<button data-view="term"><span>⌨️</span>Terminal</button>
+			<button data-view="browser"><span>🌐</span>Navegador</button>
+		</nav>
+	</div>
+
+	<!-- File viewer -->
+	<section id="viewer" class="sheet" hidden>
+		<header class="topbar">
+			<button id="viewer-close" class="icon-btn" aria-label="Fechar">✕</button>
+			<span id="viewer-title" class="workspace"></span>
+			<button id="viewer-mode" class="ghost" hidden>Código</button>
+			<button id="viewer-open" class="ghost">Abrir no PC</button>
+		</header>
+		<div id="viewer-body" class="viewer-body"></div>
+	</section>
+
+	<!-- Agent permission requests -->
+	<section id="perm" class="sheet perm" hidden>
+		<div id="perm-list"></div>
+	</section>
+
+	<!-- Menu -->
+	<section id="menu" class="sheet menu" hidden>
+		<div class="menu-box">
+			<h2>Nova Remota</h2>
+			<p id="menu-device"></p>
+			<button id="new-chat" class="ghost">Nova aba de chat…</button>
+			<button id="logout" class="danger">Desparear este aparelho</button>
+			<button id="menu-close" class="primary">Fechar</button>
+		</div>
+	</section>
+
+	<!-- New chat tab -->
+	<section id="newchat" class="sheet menu" hidden>
+		<form id="newchat-form" class="menu-box">
+			<h2>Nova aba de chat</h2>
+			<label>Agente
+				<select id="newchat-provider">
+					<option>Claude Code</option>
+					<option>Codex CLI</option>
+					<option>Gemini CLI</option>
+					<option>OpenCode</option>
+					<option>Grok CLI</option>
+					<option>NVIDIA</option>
+					<option>OpenRouter</option>
+				</select>
+			</label>
+			<label>Primeira mensagem (opcional)<textarea id="newchat-prompt" rows="3"></textarea></label>
+			<button type="submit" class="primary">Abrir aba</button>
+			<button type="button" id="newchat-cancel" class="ghost">Cancelar</button>
+		</form>
+	</section>
+
+	<div id="toast" class="toast" hidden></div>
+
+	<script src="/vendor/xterm.js"></script>
+	<script src="/vendor/addon-fit.js"></script>
+	<script src="/app.js"></script>
+</body>
+</html>

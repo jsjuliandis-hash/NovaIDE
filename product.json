@@ -114,6 +114,9 @@
 		],
 		"nova-ide.nova-browser-bridge": [
 			"browser"
+		],
+		"nova-ide.nova-remote": [
+			"terminalDataWriteEvent"
 		]
 	},
 	"defaultChatAgent": {

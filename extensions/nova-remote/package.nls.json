@@ -1,0 +1,15 @@
+{
+	"displayName": "Nova Remote",
+	"description": "Follow and drive the running Nova IDE from your phone or notebook: folders, file viewer, chat, terminal and Integrated Browser.",
+	"command.enable": "Nova Remote: Turn On",
+	"command.disable": "Nova Remote: Turn Off",
+	"command.pair": "Nova Remote: Pair a Device",
+	"command.devices": "Nova Remote: Manage Paired Devices",
+	"command.setupTailscale": "Nova Remote: Publish on Tailscale",
+	"command.showLog": "Nova Remote: Show Log",
+	"config.title": "Nova Remote",
+	"config.enabled": "Runs the Nova Remote server (127.0.0.1 only; Tailscale or a tunnel takes it to your devices). Paired devices can read the workspace, use the chat and type in the terminals.",
+	"config.port": "Local TCP port of the Nova Remote server. Tailscale Serve forwards to this port.",
+	"config.allowedHosts": "Extra host names the Nova Remote server answers to, besides `localhost` and `*.ts.net` (for example the host of a Cloudflare Tunnel).",
+	"config.allowTerminalInput": "Lets paired devices type in the integrated terminals."
+}

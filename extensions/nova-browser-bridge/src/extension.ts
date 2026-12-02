@@ -23,7 +23,12 @@ import { generateToken, removeBridgeFile, writeBridgeFile } from './server/secur
  * path still works end-to-end. */
 const SELF_TEST_RESULT_PATH = path.join(os.tmpdir(), 'nova-browser-selftest.json');
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
+/** Handed to the other Nova extensions (nova-remote) through `getExtension('nova-ide.nova-browser-bridge').exports`. */
+export interface INovaBrowserBridgeApi {
+	readonly browser: NovaBrowser;
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<INovaBrowserBridgeApi> {
 	if (process.env.NOVA_BROWSER_DIAG === '1') {
 		await fs.writeFile(path.join(os.tmpdir(), 'nova-browser-diag.json'), JSON.stringify({
 			isTrusted: vscode.workspace.isTrusted,
@@ -86,6 +91,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	if (process.env.NOVA_BROWSER_DEVSERVER_AUTOSTART !== '0') {
 		void devServerManager.autoStart();
 	}
+
+	return { browser: novaBrowser };
 }
 
 /** One log line per MCP tool call: how long it took and how much it handed back (sizes, never the content). */
