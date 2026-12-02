@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 import type * as marked from '../../../../base/common/marked/marked.js';
 import { htmlAttributeEncodeValue } from '../../../../base/common/strings.js';
+import { endsWithWordCharacter, findInlineMathStart } from './novaMathDollar.js'; // NOVA
 
 export const mathInlineRegExp = /(?<![a-zA-Z0-9])(?<dollars>\${1,2})(?!\.|\(["'])((?:\\.|[^\\\n])*?(?:\\.|[^\\\n\$]))\k<dollars>(?![a-zA-Z0-9])/; // Non-standard, but ensure opening $ is not preceded and closing $ is not followed by word/number characters, opening $ not followed by ., (", ('
 export const katexContainerClassName = 'vscode-katex-container';
@@ -56,25 +57,15 @@ export namespace MarkedKatexExtension {
 			name: 'inlineKatex',
 			level: 'inline',
 			start(src: string) {
-				let index;
-				let indexSrc = src;
-
-				while (indexSrc) {
-					index = indexSrc.indexOf('$');
-					if (index === -1) {
-						return;
-					}
-
-					const possibleKatex = indexSrc.substring(index);
-					if (possibleKatex.match(ruleReg)) {
-						return index;
-					}
-
-					indexSrc = indexSrc.substring(index + 1).replace(/^\$+/, '');
-				}
-				return;
+				// NOVA: a "$" glued to a word ("R$ 10") never opens math; the old loop also lost its offset after a skipped "$".
+				return findInlineMathStart(src, ruleReg);
 			},
 			tokenizer(src: string, tokens: marked.Token[]) {
+				// NOVA: marked passes only the text from the "$" on; look at the token before it ("... R" + "$ 10").
+				const previous = tokens.at(-1);
+				if (previous && endsWithWordCharacter(previous.raw)) {
+					return;
+				}
 				const match = src.match(ruleReg);
 				if (match) {
 					return {

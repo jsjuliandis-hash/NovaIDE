@@ -23,3 +23,4 @@ arquivos `.ts` sem imports (ou só com imports de arquivos `.ts` também sem imp
 | Arquivo | Defeito que guarda |
 |---|---|
 | `argvJson.test.ts` | v0.2.0: o instalador gravava o `argv.json` com CRLF e quebra de linha no fim; na primeira abertura a IDE fechava o objeto antes da hora e acusava erro no `argv.json`. Confere o que o `code.iss` grava (LF/CRLF, com e sem quebra final), a primeira abertura da IDE e o reparo dos arquivos já quebrados. |
+| `mathDollar.test.ts` | 02/12/2026: no Chat, dois preços "R$" na mesma resposta viravam uma fórmula KaTeX (texto entre eles em itálico matemático, sem espaços). O `marked` só passa à extensão o texto a partir do `$`, então a regra que recusa `$` colado numa palavra nunca via o "R". Confere, com a regra real do `markedKatexExtension.ts`, que R$/US$ não abrem fórmula e que fórmulas de verdade continuam abrindo. |

@@ -56,6 +56,13 @@ suite('Markdown Katex Support Test', () => {
 		await assertSnapshot(rendered.element.innerHTML);
 	});
 
+	// NOVA: two "R$" prices in one answer were rendered as one formula.
+	test('Should not render math between currency signs glued to a word (R$, US$)', async () => {
+		const rendered = await renderMarkdownWithKatex('**Imóveis:** Casa (Serra Azul, R$ 3,45M), Cobertura (Centro, R$ 6,8M) e Sítio (US$ 500 mil). Área: $x^2$.');
+		const html = rendered.element.innerHTML;
+		assert.deepStrictEqual([html.includes('R$ 3,45M), Cobertura (Centro, R$ 6,8M)'), html.split('vscode-katex-container').length - 1], [true, 1]);
+	});
+
 	test('Should not render math when dollar sign is followed by word character', async () => {
 		const rendered = await renderMarkdownWithKatex('The cost is $10dollars for this item');
 		assert.ok(!rendered.element.innerHTML.includes('katex'));
