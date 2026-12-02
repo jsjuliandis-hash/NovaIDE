@@ -37,6 +37,15 @@ import { spawnTsgo } from './lib/tsgo.ts';
 import { runEsbuildTranspile, runEsbuildBundle, getBootstrapEntryPointsForTarget } from './lib/esbuild.ts';
 
 
+// NOVA: test bank of defects that must not come back (build/nova/tests/README.md). Also `npm run test-nova`.
+const novaTestsTask = task.define('nova-tests', () => {
+	const result = cp.spawnSync(process.execPath, ['--test', 'build/nova/tests/**/*.test.ts'], { cwd: path.dirname(import.meta.dirname), stdio: 'inherit' });
+	if (result.status !== 0) {
+		throw new Error(`Nova test bank failed (exit code ${result.status}): fix it before building the package.`);
+	}
+});
+task.task(novaTestsTask);
+
 const glob = promisify(globCallback);
 const rcedit = promisify(rceditCallback);
 const root = path.dirname(import.meta.dirname);
@@ -572,6 +581,7 @@ BUILD_TARGETS.forEach(buildTarget => {
 			)
 		);
 		const vscodeTask = task.define(`vscode${dashed(platform)}${dashed(arch)}${dashed(minified)}`, task.series(
+			novaTestsTask, // NOVA: the Nova test bank (build/nova/tests) runs before every package; a failure stops the build
 			copyCodiconsTask,
 			cleanExtensionsBuildTask,
 			compileNonNativeExtensionsBuildTask,

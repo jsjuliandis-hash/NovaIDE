@@ -1,0 +1,25 @@
+# Banco de testes da Nova
+
+Testes automatizados de defeitos que a Nova já teve e não podem voltar. Rodam:
+
+- **a cada build de pacote/instalador**: a tarefa `nova-tests` roda antes de `vscode-<plataforma>-<arch>[-min]`
+  (`build/gulpfile.vscode.ts`); se um teste falhar, o build para;
+- **sob demanda**: `npm run test-nova`.
+
+Usam o executor de testes do Node (`node:test`), com TypeScript rodando direto (sem compilar),
+como os outros scripts de `build/nova`. Por isso o código testado tem que ser importável sozinho:
+arquivos `.ts` sem imports (ou só com imports de arquivos `.ts` também sem imports), como
+`src/vs/code/electron-main/novaArgv.ts` e `src/vs/base/common/jsonc.ts`.
+
+## Como acrescentar um teste
+
+1. Criar `build/nova/tests/<assunto>.test.ts` (o comando pega todo `*.test.ts` desta pasta).
+2. No topo do arquivo, descrever o defeito: versão, sintoma e causa.
+3. Testar o código real: importar do `src/` ou ler o arquivo de onde o valor sai (como
+   `build/win32/code.iss`), em vez de copiar o valor para dentro do teste.
+
+## Testes
+
+| Arquivo | Defeito que guarda |
+|---|---|
+| `argvJson.test.ts` | v0.2.0: o instalador gravava o `argv.json` com CRLF e quebra de linha no fim; na primeira abertura a IDE fechava o objeto antes da hora e acusava erro no `argv.json`. Confere o que o `code.iss` grava (LF/CRLF, com e sem quebra final), a primeira abertura da IDE e o reparo dos arquivos já quebrados. |

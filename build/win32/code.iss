@@ -1847,6 +1847,23 @@ begin
   Result := Lowercase(Copy(Content, ValueStart, Q - ValueStart));
 end;
 
+// Repairs the argv.json broken by the v0.2.0 installer: it wrote the file ending in "}" + CRLF, and on the first
+// start the IDE cut only the last two characters before adding the crash reporter keys, which left
+// CRLF + "}," + LF in the middle (object closed early, a "}" left at the end). The IDE then reports that argv.json has errors.
+procedure RepairArgvJson();
+var
+  Raw: AnsiString;
+  Content: String;
+begin
+  if not LoadStringFromFile(GetArgvJsonPath(), Raw) then
+    Exit;
+  Content := String(Raw);
+  if StringChangeEx(Content, #13#10 + '},' + #10, ',' + #13#10, True) > 0 then begin
+    Log('Repaired argv.json (object closed early by the v0.2.0 installer).');
+    SaveStringToFile(GetArgvJsonPath(), AnsiString(Content), False);
+  end;
+end;
+
 // Writes the "locale" key into argv.json, creating the file when needed and keeping every other setting.
 procedure WriteArgvLocale(Locale: String);
 var
@@ -1856,7 +1873,9 @@ var
 begin
   ForceDirectories(ExtractFileDir(GetArgvJsonPath()));
   if not LoadStringFromFile(GetArgvJsonPath(), Raw) then begin
-    SaveStringToFile(GetArgvJsonPath(), '{' + #13#10 + '	"locale": "' + Locale + '"' + #13#10 + '}' + #13#10, False);
+    // LF and no line break after the "}", like the file the IDE creates itself: on the first start the IDE
+    // adds the crash reporter keys right before that last "}".
+    SaveStringToFile(GetArgvJsonPath(), '{' + #10 + '	"locale": "' + Locale + '"' + #10 + '}', False);
     Exit;
   end;
 
@@ -1875,7 +1894,7 @@ begin
   end else begin
     P := Pos('{', Content);
     if P = 0 then
-      Content := '{' + #13#10 + '	"locale": "' + Locale + '"' + #13#10 + '}' + #13#10
+      Content := '{' + #10 + '	"locale": "' + Locale + '"' + #10 + '}'
     else
       Insert(#13#10 + '	"locale": "' + Locale + '",', Content, P + 1); // trailing commas are accepted by the IDE's JSONC parser
   end;
@@ -1933,6 +1952,7 @@ procedure ApplyIdeLanguage();
 var
   Locale: String;
 begin
+  RepairArgvJson();
   if IsBackgroundUpdate() then
     Exit;
 

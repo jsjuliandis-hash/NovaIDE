@@ -12,6 +12,7 @@ import { VSBuffer } from '../../base/common/buffer.js';
 import { toErrorMessage } from '../../base/common/errorMessage.js';
 import { Event } from '../../base/common/event.js';
 import { parse } from '../../base/common/jsonc.js';
+import { appendArgvProperties } from './novaArgv.js'; // NOVA
 import { getPathLabel } from '../../base/common/labels.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../base/common/lifecycle.js';
 import { Schemas, VSCODE_AUTHORITY } from '../../base/common/network.js';
@@ -1893,7 +1894,9 @@ export class CodeApplication extends Disposable {
 					`	"crash-reporter-id": "${generateUuid()}"`,
 					'}'
 				];
-				const newArgvString = argvString.substring(0, argvString.length - 2).concat(',\n', additionalArgvContent.join('\n'));
+				// NOVA: added before the last "}" instead of cutting the last two characters, so a file that ends in
+				// "}\r\n" (the v0.2.0 installer) does not get its object closed early. Tested in build/nova/tests.
+				const newArgvString = appendArgvProperties(argvString, additionalArgvContent);
 
 				await this.fileService.writeFile(this.environmentMainService.argvResource, VSBuffer.fromString(newArgvString));
 			}
