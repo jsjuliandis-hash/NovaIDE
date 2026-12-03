@@ -31,7 +31,8 @@ export class ChatWidgetPasteTarget implements IChatPasteTarget {
 	}
 
 	addAttachments(entries: readonly IChatRequestVariableEntry[]): void {
-		this.widget.attachmentModel.addContext(...entries);
+		// NOVA: a paste is an editor edit with its own undo and brings its own references; Nova's inline insertion stays out
+		this.widget.attachmentModel.novaWithoutInline(() => this.widget.attachmentModel.addContext(...entries)); // NOVA
 		this.widget.refreshParsedInput();
 	}
 
@@ -41,7 +42,7 @@ export class ChatWidgetPasteTarget implements IChatPasteTarget {
 	}
 
 	addInlineAttachment(entry: IChatRequestVariableEntry, _text: string, range: IRange): void {
-		this.widget.attachmentModel.addContext(entry);
+		this.widget.attachmentModel.novaWithoutInline(() => this.widget.attachmentModel.addContext(entry)); // NOVA: the paste already wrote its reference
 		this.addInlineReference(toAttachedContextDynamicVariable(entry, range));
 	}
 

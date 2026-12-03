@@ -27,7 +27,9 @@ import { IChatWidget, IChatWidgetService } from '../../../chat/browser/chat.js';
 import { IChatService } from '../../../chat/common/chatService/chatService.js';
 import { IChatRequestVariableEntry } from '../../../chat/common/attachments/chatVariableEntries.js';
 import { ChatContextKeys } from '../../../chat/common/actions/chatContextKeys.js';
-import { BrowserElementSelectionMode, IBrowserElementSelectionOptions, IElementData, IElementAncestor, BrowserViewCommandId } from '../../../../../platform/browserView/common/browserView.js';
+import { BrowserElementSelectionMode, IBrowserElementSelectionOptions, IElementData, BrowserViewCommandId } from '../../../../../platform/browserView/common/browserView.js'; // NOVA: IElementAncestor no longer used here
+import { INovaSourceHit, NOVA_ELEMENT_DESCRIPTION, novaFormatElementContext } from '../../common/novaElementContext.js'; // NOVA
+import { novaFindElementSource } from './novaElementSource.js'; // NOVA
 import { IBrowserViewModel, BrowserViewSharingState } from '../../../browserView/common/browserView.js';
 import { BrowserEditorInput } from '../../common/browserEditorInput.js';
 import { Button } from '../../../../../base/browser/ui/button/button.js';
@@ -62,47 +64,14 @@ const BrowserSendElementsToChatAttachImagesSettingId = 'workbench.browser.sendEl
 /**
  * Format an array of element ancestors into a CSS-selector-like path string.
  */
-function formatElementPath(ancestors: readonly IElementAncestor[] | undefined): string | undefined {
-	if (!ancestors || ancestors.length === 0) {
-		return undefined;
-	}
-
-	return ancestors
-		.map(ancestor => {
-			const classes = ancestor.classNames?.length ? `.${ancestor.classNames.join('.')}` : '';
-			const id = ancestor.id ? `#${ancestor.id}` : '';
-			return `${ancestor.tagName}${id}${classes}`;
-		})
-		.join(' > ');
-}
-
-function createElementContextValue(elementData: IElementData, displayName: string): string {
-	const sections: string[] = [];
-	sections.push('Attached Element Context from Integrated Browser');
-	sections.push(`Element: ${displayName}`);
-
-	if (elementData.url) {
-		sections.push(`URL: ${elementData.url}`);
-	}
-
-	const htmlPath = formatElementPath(elementData.ancestors);
-	if (htmlPath) {
-		sections.push(`HTML Path: ${htmlPath}`);
-	}
-
-	sections.push(`Outer HTML:\n\`\`\`html\n${elementData.outerHTML}\n\`\`\``);
-
-	if (elementData.dimensions) {
-		const { top, left, width, height } = elementData.dimensions;
-		sections.push(
-			`Dimensions:\n- top: ${Math.round(top)}px\n- left: ${Math.round(left)}px\n- width: ${Math.round(width)}px\n- height: ${Math.round(height)}px`
-		);
-	}
-
-	sections.push(`CSS:\n\`\`\`css\n${elementData.computedStyle}\n\`\`\``);
-
-	return sections.join('\n\n');
-}
+/**
+ * NOVA: the element text names the page, the element, a unique selector, its visible text and the likely
+ * source file, with the outer HTML and CSS capped (novaElementContext.ts). Upstream sent the outer HTML,
+ * the HTML path and every CSS rule, and the agent could not tell which element of the page it was.
+ */
+function createElementContextValue(elementData: IElementData, displayName: string, novaSourceHits: readonly INovaSourceHit[] = []): string { // NOVA
+	return novaFormatElementContext(elementData, displayName, novaSourceHits); // NOVA
+} // NOVA
 
 // Context key expression to check if browser editor is active
 const BROWSER_EDITOR_ACTIVE = ContextKeyExpr.equals('activeEditor', BrowserEditorInput.EDITOR_ID);
@@ -184,6 +153,7 @@ export class BrowserEditorChatIntegration extends BrowserEditorContribution {
 		@IAccessibilityService private readonly accessibilityService: IAccessibilityService,
 		@IAccessibleViewService private readonly accessibleViewService: IAccessibleViewService,
 		@IChatPetService private readonly chatPetService: IChatPetService,
+		@IInstantiationService private readonly novaInstantiationService: IInstantiationService, // NOVA: element source search
 	) {
 		super(editor);
 		this._elementSelectionModeContext = CONTEXT_BROWSER_ELEMENT_SELECTION_MODE.bindTo(contextKeyService);
@@ -459,7 +429,8 @@ export class BrowserEditorChatIntegration extends BrowserEditorContribution {
 			displayNameFull = `${last.tagName.toLowerCase()}${last.id ? `#${last.id}` : ''}${last.classNames && last.classNames.length ? `.${last.classNames.join('.')}` : ''}${pseudo}`;
 		}
 
-		const value = createElementContextValue(elementData, displayNameFull);
+		const novaSourceHits = await this.novaInstantiationService.invokeFunction(accessor => novaFindElementSource(accessor, elementData)).catch(() => []); // NOVA
+		const value = createElementContextValue(elementData, displayNameFull, novaSourceHits); // NOVA: novaSourceHits
 		const attachImages = this.configurationService.getValue<boolean>(BrowserSendElementsToChatAttachImagesSettingId);
 		const screenshotBuffer = attachImages
 			? await model.captureScreenshot({
@@ -474,7 +445,7 @@ export class BrowserEditorChatIntegration extends BrowserEditorContribution {
 			name: displayNameShort,
 			fullName: displayNameFull,
 			value: value,
-			modelDescription: 'Structured browser element context with HTML path, outer HTML, dimensions, and computed styles.',
+			modelDescription: NOVA_ELEMENT_DESCRIPTION, // NOVA
 			kind: 'element',
 			icon: ThemeIcon.fromId(Codicon.layout.id),
 			ancestors: elementData.ancestors,
@@ -494,7 +465,11 @@ export class BrowserEditorChatIntegration extends BrowserEditorContribution {
 		if (!widget?.attachmentModel || this._disposedCommentModels.has(model)) {
 			return false;
 		}
-		widget.attachmentModel.addContext(...toAttach);
+		if (elementData.comment !== undefined) { // NOVA: the comment flow writes its own reference to the element
+			widget.attachmentModel.novaWithoutInline(() => widget.attachmentModel.addContext(...toAttach)); // NOVA
+		} else { // NOVA
+			widget.attachmentModel.addContext(...toAttach); // NOVA: goes into the input text (novaInlineAttachments.ts)
+		} // NOVA
 		if (elementData.comment !== undefined && elementData.elementId) {
 			if (!this._insertElementCommentReference(widget, model, elementEntry, toAttach.map(attachment => attachment.id), elementData.elementId, elementData.comment)) {
 				widget.attachmentModel.delete(...toAttach.map(attachment => attachment.id));

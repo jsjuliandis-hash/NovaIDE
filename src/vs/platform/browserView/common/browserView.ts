@@ -11,6 +11,7 @@ import { localize } from '../../../nls.js';
 import { ITunnelProxyInfo } from '../../tunnel/common/tunnelProxy.js';
 import { IPermissionCategoryState, ISerializedBrowserPermissionsSnapshot, IBrowserDeviceCandidate, BrowserDeviceType, PermissionCategory } from './browserPermissions.js';
 import type { IntegratedBrowserOpenSource } from './browserViewTelemetry.js';
+import type { INovaElementIdentity } from './novaElementIdentity.js'; // NOVA
 
 const commandPrefix = 'workbench.action.browser';
 export enum BrowserViewCommandId {
@@ -101,6 +102,8 @@ export interface IElementData {
 	readonly computedStyles?: Record<string, string>;
 	readonly dimensions?: { readonly top: number; readonly left: number; readonly width: number; readonly height: number };
 	readonly innerText?: string;
+	/** NOVA: what the page knows about the element (title, unique selector, visible text, framework source). */
+	readonly novaIdentity?: INovaElementIdentity; // NOVA
 }
 
 export interface IBrowserElementComment {

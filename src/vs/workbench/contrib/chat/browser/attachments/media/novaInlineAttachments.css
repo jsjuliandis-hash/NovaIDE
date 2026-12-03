@@ -1,0 +1,28 @@
+/*---------------------------------------------------------------------------------------------
+ *  Nova IDE
+ *  Icon in front of an attachment written in the chat input text (novaInlineAttachments.ts).
+ *-------------------------------------------------------------------------------------------*/
+
+.monaco-editor .nova-inline-attachment-icon::before {
+	display: inline-block;
+	width: 16px;
+	margin-right: 2px;
+	text-align: center;
+	vertical-align: top;
+	line-height: inherit;
+	background-size: 16px;
+	background-position: center;
+	background-repeat: no-repeat;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* File icon themes with font glyphs (Seti) size the glyph by the line; keep it inside the input line. */
+.show-file-icons .monaco-editor .nova-inline-attachment-icon.file-icon::before,
+.show-file-icons .monaco-editor .nova-inline-attachment-icon.folder-icon::before {
+	font-size: 125%;
+}
+
+.monaco-editor .nova-inline-attachment-icon.codicon {
+	font-size: 14px;
+	vertical-align: text-bottom;
+}

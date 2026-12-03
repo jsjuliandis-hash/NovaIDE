@@ -156,6 +156,7 @@ import { ChatTodoListWidget } from '../chatContentParts/chatTodoListWidget.js';
 import { ChatArtifactsWidget } from '../chatArtifactsWidget.js';
 import { handleTerminalCommandPaste, isTerminalCommandInput, isTerminalCommandPaste as isTerminalCommandPasteContent } from '../../chatTerminalCommandPaste.js';
 import { ChatDynamicVariableModel } from '../../attachments/chatDynamicVariables.js';
+import { novaHidesPill, NovaInlineAttachmentsSettingId } from '../../../common/attachments/novaInlineReferences.js'; // NOVA
 import { ChatDragAndDrop } from '../chatDragAndDrop.js';
 import { getChatPetPillPlatformTop, getChatPetStackPlatformTop } from '../chatPetWidget.js';
 import { ChatFollowups } from './chatFollowups.js';
@@ -4371,7 +4372,10 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 	 * rather than pills, so they are excluded here.
 	 */
 	private getRenderableAttachments(): IChatRequestVariableEntry[] {
-		return this.attachmentModel.attachments.filter(attachment => !isAgentHostCompletionVariableEntry(attachment));
+		// NOVA: an attachment shown in the input text (file, folder, symbol, selection, browser element) has no pill
+		const novaInline = this.configurationService.getValue<boolean>(NovaInlineAttachmentsSettingId) !== false; // NOVA
+		const novaInlineIds = new Set(novaInline ? (this._widget?.getContrib<ChatDynamicVariableModel>(ChatDynamicVariableModel.ID)?.variables ?? []).filter(variable => variable.isAttachmentReference).map(variable => variable.id) : []); // NOVA
+		return this.attachmentModel.attachments.filter(attachment => !isAgentHostCompletionVariableEntry(attachment) && !(novaInline && novaHidesPill(attachment, novaInlineIds))); // NOVA: novaHidesPill
 	}
 
 	private handleAttachmentOpen(index: number, attachment: IChatRequestVariableEntry): void {

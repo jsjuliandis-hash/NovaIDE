@@ -230,6 +230,7 @@ import { ExploreAgentDefaultModel } from './exploreAgentDefaultModel.js';
 import { HasByokModelsContribution } from './hasByokModelsContribution.js';
 import './novaLocalModelGroups.js'; // NOVA: local model servers become Custom Endpoint groups
 import './novaOpenRouterGroup.js'; // NOVA: the key of the OpenRouter app login becomes the "OpenRouter" group
+import './attachments/novaInlineAttachments.js'; // NOVA: files, folders and browser elements go into the input text
 import { PlanAgentDefaultModel } from './planAgentDefaultModel.js';
 import './planReviewFeedback/planReviewFeedbackEditorOverlay.js';
 import { IPlanReviewFeedbackService, PlanReviewFeedbackService } from './planReviewFeedback/planReviewFeedbackService.js';

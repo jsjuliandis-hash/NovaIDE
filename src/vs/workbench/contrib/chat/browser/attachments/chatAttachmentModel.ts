@@ -7,7 +7,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { basename } from '../../../../../base/common/resources.js';
 import { IRange } from '../../../../../editor/common/core/range.js';
-import { combinedDisposable, Disposable, DisposableMap, IDisposable } from '../../../../../base/common/lifecycle.js';
+import { combinedDisposable, Disposable, DisposableMap, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js'; // NOVA: toDisposable
 import { IChatRequestFileEntry, IChatRequestVariableEntry, isPromptFileVariableEntry } from '../../common/attachments/chatVariableEntries.js';
 import { FileChangeType, IFileService } from '../../../../../platform/files/common/files.js';
 import { ISharedWebContentExtractorService } from '../../../../../platform/webContentExtractor/common/webContentExtractor.js';
@@ -105,7 +105,34 @@ export class ChatAttachmentModel extends Disposable {
 		}
 	}
 
+	// NOVA: files, folders, symbols and browser elements go into the input text (see novaInlineAttachments.ts)
+	private _novaInlineInserter: ((entries: IChatRequestVariableEntry[]) => IChatRequestVariableEntry[]) | undefined; // NOVA
+	private _novaInlineSuspended = 0; // NOVA
+
+	/** NOVA: takes the entries it puts into the input text and returns the ones that stay pills. */
+	novaSetInlineInserter(inserter: (entries: IChatRequestVariableEntry[]) => IChatRequestVariableEntry[]): IDisposable { // NOVA
+		this._novaInlineInserter = inserter; // NOVA
+		return toDisposable(() => { // NOVA
+			if (this._novaInlineInserter === inserter) { // NOVA
+				this._novaInlineInserter = undefined; // NOVA
+			} // NOVA
+		}); // NOVA
+	} // NOVA
+
+	/** NOVA: runs `fn` with every attachment added as a pill (flows that write the input text themselves). */
+	novaWithoutInline<T>(fn: () => T): T { // NOVA
+		this._novaInlineSuspended++; // NOVA
+		try { // NOVA
+			return fn(); // NOVA
+		} finally { // NOVA
+			this._novaInlineSuspended--; // NOVA
+		} // NOVA
+	} // NOVA
+
 	addContext(...attachments: IChatRequestVariableEntry[]) {
+		if (this._novaInlineInserter && !this._novaInlineSuspended) { // NOVA
+			attachments = this._novaInlineInserter(attachments); // NOVA
+		} // NOVA
 		attachments = attachments.filter(attachment => !this._attachments.has(attachment.id));
 		this.updateContext(Iterable.empty(), attachments);
 	}

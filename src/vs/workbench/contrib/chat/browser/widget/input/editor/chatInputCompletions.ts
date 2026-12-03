@@ -848,7 +848,7 @@ class StartParameterizedPromptAction extends Action2 {
 			}
 
 			if (toAttach.length) {
-				chatWidget.attachmentModel.addContext(...toAttach);
+				chatWidget.attachmentModel.novaWithoutInline(() => chatWidget.attachmentModel.addContext(...toAttach)); // NOVA: the prompt text replaces the input next
 			}
 			replaceTextWith(input);
 		} finally {

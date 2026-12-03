@@ -42,6 +42,10 @@ export class ChatDynamicVariableModel extends Disposable implements IChatWidgetC
 	 */
 	readonly onDidChangeReferences: Event<void> = this._onDidChangeReferences.event;
 
+	private readonly _novaOnDidRemoveReferencesByEdit = this._register(new Emitter<IDynamicVariable[]>()); // NOVA
+	/** NOVA: references the user deleted by editing the text (not by replacing the whole input, as history and drafts do). */
+	readonly novaOnDidRemoveReferencesByEdit: Event<IDynamicVariable[]> = this._novaOnDidRemoveReferencesByEdit.event; // NOVA
+
 	get variables(): ReadonlyArray<IDynamicVariable> {
 		return [...this._variables];
 	}
@@ -142,6 +146,9 @@ export class ChatDynamicVariableModel extends Disposable implements IChatWidgetC
 
 			// cleanup disposable variables
 			dispose(removed.filter(isDisposable));
+			if (removed.length > 0 && !e.isFlush) { // NOVA
+				this._novaOnDidRemoveReferencesByEdit.fire(removed); // NOVA
+			} // NOVA
 
 			if (didChange || removed.length > 0) {
 				this.widget.refreshParsedInput();
@@ -234,7 +241,7 @@ export class ChatDynamicVariableModel extends Disposable implements IChatWidgetC
 
 		const existingAttachment = this.widget.input.attachmentModel.attachments.find(attachment => attachment.id === ref.id && !attachment.range);
 		if (existingAttachment) {
-			ref = toAttachedContextDynamicVariable(existingAttachment, ref.range);
+			ref = { ...toAttachedContextDynamicVariable(existingAttachment, ref.range), promptText: ref.promptText }; // NOVA: keep the text the agent receives
 		}
 
 		this._variables.push(ref);

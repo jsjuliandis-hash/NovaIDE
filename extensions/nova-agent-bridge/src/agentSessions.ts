@@ -17,6 +17,7 @@ import { AcpToolContentItem, diffText, inlineCode, shortText, toolOutputText } f
 import { buildSummaryRequest, chooseTitle, clampSummaryChars, cleanSummary, DEFAULT_SUMMARY_CHARS, NOVA_COMPACT_COMMAND, NOVA_LOADED_COMMAND, NOVA_SAVE_COMMAND, parseCompactCommand, splitTitle, wrapSummary } from './novaCompact';
 import { formatMetrics, RecentMetrics, RequestKind, RequestMetrics } from './requestMetrics';
 import { remotePermissions } from './remotePermissions';
+import { isUserTextReference, selectionReferenceText, textReferenceBlock } from './promptReferences'; // NOVA
 import { SummaryStore } from './summaryStore';
 
 /** How much of the Nova IDE manual an agent receives with the first prompt (nova.agents.manualMode). */
@@ -1190,9 +1191,20 @@ async function toPromptBlocks(request: vscode.ChatRequest, imagePrompts: boolean
 			}
 			continue;
 		}
+		// NOVA: text attachments (a browser element, console logs, pasted text) go as text; they were dropped before.
+		if (typeof value === 'string') {
+			if (value.trim() && isUserTextReference(reference.id, reference.name, value)) {
+				blocks.push({ type: 'text', text: textReferenceBlock(reference.name ?? reference.id, value, reference.modelDescription) });
+			}
+			continue;
+		}
 		const uri = value instanceof vscode.Uri ? value : value instanceof vscode.Location ? value.uri : undefined;
 		if (uri?.scheme === 'file') {
 			blocks.push({ type: 'resource_link', uri: uri.toString(), name: path.basename(uri.fsPath) });
+			// NOVA: a code selection says which lines; the link alone points at the whole file.
+			if (value instanceof vscode.Location) {
+				blocks.push({ type: 'text', text: selectionReferenceText(reference.name ?? path.basename(uri.fsPath), uri.fsPath, value.range.start.line, value.range.end.line) });
+			}
 		}
 	}
 	return blocks;

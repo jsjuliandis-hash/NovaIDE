@@ -7,6 +7,7 @@ import { Emitter, Event } from '../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable } from '../../../base/common/lifecycle.js';
 import { BrowserElementSelectionMode, IElementData, IElementAncestor, IBrowserElementCommentsUpdate, IBrowserElementSelectionOptions, IBrowserViewTheme } from '../common/browserView.js';
 import { collapseToShorthands, formatMatchedStyles, keyComputedProperties, type IMatchedStyles } from '../common/cssHelpers.js';
+import { NOVA_DESCRIBE_ELEMENT_IN_PAGE, type INovaElementIdentity } from '../common/novaElementIdentity.js'; // NOVA
 import { ICDPConnection } from '../common/cdp/types.js';
 
 export interface IFrameElementHandle extends IDisposable {
@@ -526,6 +527,8 @@ export async function extractNodeData(connection: ICDPConnection, id: { backendN
 		}
 	} catch { }
 
+	const novaIdentity = await novaReadElementIdentity(connection, nodeId); // NOVA
+
 	return {
 		outerHTML,
 		computedStyle,
@@ -533,8 +536,31 @@ export async function extractNodeData(connection: ICDPConnection, id: { backendN
 		ancestors,
 		attributes,
 		computedStyles,
-		dimensions: { top: y, left: x, width, height }
+		dimensions: { top: y, left: x, width, height },
+		novaIdentity, // NOVA
 	};
+}
+
+/**
+ * NOVA: page title, unique selector, visible text and framework source, read in the page.
+ */
+async function novaReadElementIdentity(connection: ICDPConnection, nodeId: number): Promise<INovaElementIdentity | undefined> {
+	try {
+		const { object } = await connection.sendCommand('DOM.resolveNode', { nodeId }) as { object?: { objectId?: string } };
+		if (!object?.objectId) {
+			return undefined;
+		}
+		const { result } = await connection.sendCommand('Runtime.callFunctionOn', {
+			objectId: object.objectId,
+			functionDeclaration: NOVA_DESCRIBE_ELEMENT_IN_PAGE,
+			returnByValue: true,
+			silent: true,
+		}) as { result?: { value?: INovaElementIdentity } };
+		void connection.sendCommand('Runtime.releaseObject', { objectId: object.objectId }).catch(() => { });
+		return result?.value;
+	} catch {
+		return undefined;
+	}
 }
 
 function attributeArrayToRecord(attributes: string[]): Record<string, string> {

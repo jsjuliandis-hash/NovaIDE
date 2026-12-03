@@ -2342,7 +2342,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 
 			this.inputPart.toggleChatInputOverlay(!isInput);
 			if (currentContext.length > 0) {
-				this.input.attachmentModel.addContext(...currentContext);
+				this.input.attachmentModel.novaWithoutInline(() => this.input.attachmentModel.addContext(...currentContext)); // NOVA: the edited text already has its references
 			}
 
 			// rerenders
