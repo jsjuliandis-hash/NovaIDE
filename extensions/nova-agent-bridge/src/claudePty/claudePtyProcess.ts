@@ -50,6 +50,19 @@ const BRACKETED_PASTE_END = '\x1b[201~';
 const PASTE_CHUNK_SIZE = 4096;
 
 /**
+ * Trust screen (Claude Code Select, `cancelFirst`, focus on cancel):
+ * row 1 is "No, exit", row 2 is "Yes, I trust this folder".
+ * Printable keys are disabled and snap back to No. Tab does not move the row.
+ * A Down arrow starts with Escape, and this screen treats Escape as cancel.
+ * Ctrl+N is bound to `select:next` and is a single byte.
+ */
+const TRUST_MOVE_TO_YES = '\x0e';
+const TRUST_CONFIRM = '\r';
+const TRUST_DECLINE = '\x1b';
+/** Let the Select commit the new row before Enter confirms it. */
+const TRUST_YES_SETTLE_MS = 40;
+
+/**
  * Resolves the Claude Code CLI executable on Windows/macOS/Linux.
  * On Windows, prefers the native `~/.local/bin/claude.exe` or `where.exe` `.exe` hit over `.cmd` shims.
  */
@@ -206,10 +219,16 @@ export class ClaudePtyProcess {
 		if (this.exited) {
 			return;
 		}
-		// Enter confirms the focused choice. The safety check focuses "No, exit",
-		// so Tab moves to "Yes, I trust this folder" first. An arrow key starts
-		// with Escape, which this screen treats as cancel.
-		this.handle.write(trust ? '\t\r' : '\x1b');
+		if (!trust) {
+			this.handle.write(TRUST_DECLINE);
+			return;
+		}
+		this.handle.write(TRUST_MOVE_TO_YES);
+		setTimeout(() => {
+			if (!this.exited) {
+				this.handle.write(TRUST_CONFIRM);
+			}
+		}, TRUST_YES_SETTLE_MS);
 	}
 
 	/**

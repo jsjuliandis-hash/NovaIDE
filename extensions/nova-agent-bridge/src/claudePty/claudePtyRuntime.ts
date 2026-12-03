@@ -19,11 +19,17 @@ interface NodePtyModule {
 
 /**
  * Resolves and loads `node-pty` bundled with Nova IDE (no extra native binary in the extension).
- * Checks `node_modules.asar.unpacked/node-pty` first (packaged installer), then `node_modules/node-pty` (dev).
+ *
+ * Packaged builds keep the JavaScript inside `node_modules.asar`. The sibling folder
+ * `node_modules.asar.unpacked/node-pty` is not a loadable module: the installer unpacks
+ * only the native addon, the conout worker, and `package.json` (so that worker is not
+ * parsed as ESM). Requiring it fails because `package.json` `"main"` points at
+ * `lib/index.js`, which stays inside the archive. Electron then redirects `.node`
+ * files to the unpacked tree. Dev builds use `node_modules/node-pty`.
  */
 export function loadBundledNodePty(appRoot: string): NodePtyModule {
 	const candidates = [
-		path.join(appRoot, 'node_modules.asar.unpacked', 'node-pty'),
+		path.join(appRoot, 'node_modules.asar', 'node-pty'),
 		path.join(appRoot, 'node_modules', 'node-pty'),
 	];
 	let lastError: unknown;

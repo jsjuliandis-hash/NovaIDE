@@ -394,11 +394,27 @@ test('ClaudePtyConnection: pre-hook Trust Folder confirmation and unauthenticate
 		assert.ok(spawns[0].handle.written.includes('\x1b'));
 		assert.strictEqual(spawns[0].handle.written.includes('\r'), false);
 
-		// 2. Unauthenticated login screen rejects with AcpError code -32000
+		// 2. Accepted Trust Folder moves off "No, exit" with Ctrl+N, then Enter
+		trustAnswer = true;
+		const sAccept = await conn.request<AcpNewSessionResult>('session/new', { cwd: tmpDir, mcpServers: [] });
+		const pAccept = conn.request<AcpPromptResult>('session/prompt', { sessionId: sAccept.sessionId, prompt: [{ type: 'text', text: 'hi' }] });
+		pAccept.catch(() => undefined);
+		await new Promise(r => setTimeout(r, 15));
+		const acceptSpawn = spawns[spawns.length - 1].handle;
+		acceptSpawn.emitData('Quick safety check: Is this a project you created or one you trust?\n> No, exit\nYes, I trust this folder');
+		await new Promise(r => setTimeout(r, 80));
+		const acceptedKeys = acceptSpawn.written.join('');
+		assert.ok(acceptedKeys.includes('\x0e'), 'Ctrl+N should move to Yes');
+		assert.ok(acceptedKeys.includes('\r'), 'Enter should confirm Yes');
+		assert.ok(acceptedKeys.indexOf('\x0e') < acceptedKeys.indexOf('\r'));
+		assert.strictEqual(acceptedKeys.includes('\t'), false);
+		assert.strictEqual(acceptedKeys.includes('\x1b'), false);
+
+		// 3. Unauthenticated login screen rejects with AcpError code -32000
 		const s2 = await conn.request<AcpNewSessionResult>('session/new', { cwd: tmpDir, mcpServers: [] });
 		const p2 = conn.request<AcpPromptResult>('session/prompt', { sessionId: s2.sessionId, prompt: [{ type: 'text', text: 'hi' }] });
 		await new Promise(r => setTimeout(r, 15));
-		spawns[1].handle.emitData('Select login method:\n1. Claude account with subscription');
+		spawns[spawns.length - 1].handle.emitData('Select login method:\n1. Claude account with subscription');
 		await assert.rejects(p2, (err: unknown) => err instanceof AcpError && err.code === -32000);
 	} finally {
 		conn.dispose();
