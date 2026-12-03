@@ -3190,7 +3190,7 @@
     ],
     "configuration": [
       {
-        "title": "GitHub Copilot Chat",
+        "title": "Nova Agent",
         "id": "stable",
         "properties": {
           "github.copilot.chat.backgroundAgent.enabled": {
@@ -3513,6 +3513,11 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%github.copilot.config.imageUpload.enabled%"
+          },
+          "nova.agent.openRouter.freeOnly": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%nova.openRouter.freeOnly%"
           }
         }
       },

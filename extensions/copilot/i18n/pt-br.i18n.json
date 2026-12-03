@@ -54,7 +54,8 @@
 			"copilot.vscode.search.description": "Gerar parâmetros de consulta para a pesquisa no workspace",
 			"copilot.terminal.description": "Perguntas sobre comandos",
 			"copilot.terminal.explain.description": "Explicar algo no terminal",
-			"copilot.terminalPanel.description": "Perguntar como fazer algo no terminal"
+			"copilot.terminalPanel.description": "Perguntar como fazer algo no terminal",
+			"nova.openRouter.freeOnly": "Listar só os modelos gratuitos do OpenRouter (ids terminados em `:free` ou com preço zero) no seletor de modelos. Desligue para ver também os pagos, que usam o crédito da sua conta OpenRouter."
 		},
 		"bundle": {
 			"Nova Agent has been working on this problem for a while. It can continue to iterate, or you can send a new message to refine your prompt. [Configure max requests]({0})./Link to workbench settings for chat.maxRequests, which controls the maximum number of requests Copilot will make before stopping. This is used in the tool calling loop to determine when to stop iterating on a problem.": "O Nova Agent está trabalhando neste problema há um bom tempo. Ele pode continuar, ou você pode mandar uma nova mensagem para ajustar o pedido. [Configurar o limite de pedidos]({0}).",

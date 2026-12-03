@@ -2,6 +2,7 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
+import { EventEmitter, workspace } from 'vscode'; // NOVA
 import { IChatMLFetcher } from '../../../platform/chat/common/chatMLFetcher';
 import { IConfigurationService } from '../../../platform/configuration/common/configurationService';
 import { IDomainService } from '../../../platform/endpoint/common/domainService';
@@ -24,7 +25,9 @@ interface OpenRouterModelData {
 	supported_parameters?: string[];
 	architecture?: {
 		input_modalities?: string[];
+		output_modalities?: string[]; // NOVA
 	};
+	pricing?: { prompt?: string; completion?: string }; // NOVA
 	/**
 	 * The model's actual maximum context window, independent of which provider
 	 * OpenRouter ranks highest. Prefer this over `top_provider.context_length`,
@@ -47,10 +50,29 @@ interface OpenRouterModelData {
  */
 const DEFAULT_MAX_OUTPUT_TOKENS = 16_000;
 
+// NOVA: free models first, and only them while `nova.agent.openRouter.freeOnly` is on (the default)
+const novaFreeOnlySetting = 'nova.agent.openRouter.freeOnly';
+
+/** NOVA: OpenRouter's `:free` variants, its `openrouter/free` router and models priced at zero. */
+export function novaIsFreeOpenRouterModel(id: string, pricing: OpenRouterModelData['pricing']): boolean {
+	return id.endsWith(':free') || id === 'openrouter/free' || (pricing !== undefined && Number(pricing.prompt) === 0 && Number(pricing.completion) === 0);
+}
+
+/** NOVA: free ones first (keeping OpenRouter's order inside each part); with `freeOnly`, only the free ones. */
+export function novaOrderOpenRouterModels<T extends { id: string }>(models: readonly T[], freeIds: ReadonlySet<string>, freeOnly: boolean): T[] {
+	const free = models.filter(model => freeIds.has(model.id));
+	return freeOnly ? free : [...free, ...models.filter(model => !freeIds.has(model.id))];
+}
+
 export class OpenRouterLMProvider extends AbstractOpenAICompatibleLMProvider {
 
 	public static readonly providerName = 'OpenRouter';
 	public static readonly providerId = this.providerName.toLowerCase();
+	private readonly _novaFreeModels = new Set<string>(); // NOVA
+	// NOVA: the picker asks for the models again when "free only" is switched
+	private readonly _novaOnDidChange = new EventEmitter<void>();
+	readonly onDidChangeLanguageModelChatInformation = this._novaOnDidChange.event;
+	private _novaWatchingFreeOnly = false;
 
 	constructor(
 		byokStorageService: IBYOKStorageService,
@@ -81,8 +103,30 @@ export class OpenRouterLMProvider extends AbstractOpenAICompatibleLMProvider {
 		return `${modelsBaseUrl}/models?supported_parameters=tools`;
 	}
 
+	// NOVA
+	protected override async getAllModels(silent: boolean, apiKey: string | undefined, configuration: LanguageModelChatConfiguration | undefined): Promise<OpenAICompatibleLanguageModelChatInformation<LanguageModelChatConfiguration>[]> {
+		if (!this._novaWatchingFreeOnly) {
+			this._novaWatchingFreeOnly = true;
+			// lives as long as the extension, like the provider
+			workspace.onDidChangeConfiguration(e => {
+				if (e.affectsConfiguration(novaFreeOnlySetting)) {
+					this._novaOnDidChange.fire();
+				}
+			});
+		}
+		const models = await super.getAllModels(silent, apiKey, configuration);
+		return novaOrderOpenRouterModels(models, this._novaFreeModels, workspace.getConfiguration().get<boolean>(novaFreeOnlySetting, true));
+	}
+
 	protected override resolveModelCapabilities(modelData: unknown): BYOKModelCapabilities | undefined {
 		const openRouterModelData = modelData as OpenRouterModelData;
+		// NOVA: text out only (image, audio and video generators are listed too)
+		if ((openRouterModelData.architecture?.output_modalities ?? ['text']).some(modality => modality !== 'text')) {
+			return undefined;
+		}
+		if (novaIsFreeOpenRouterModel(openRouterModelData.id, openRouterModelData.pricing)) {
+			this._novaFreeModels.add(openRouterModelData.id);
+		}
 		const supportedParameters = openRouterModelData.supported_parameters ?? [];
 		// OpenRouter reports reasoning support per model via `supported_parameters`. The unified `reasoning` parameter and
 		// the OpenAI-style `reasoning_effort` alias both indicate the model accepts an effort level.

@@ -19,6 +19,7 @@ import { BYOKStorageService, IBYOKStorageService } from './byokStorageService';
 import { CustomEndpointBYOKModelProvider } from './customEndpointProvider';
 import { CustomOAIBYOKModelProvider } from './customOAIProvider';
 import { GeminiNativeBYOKLMProvider } from './geminiNativeProvider';
+import { NovaLocalEndpointsSync } from './novaLocalEndpoints'; // NOVA
 import { OllamaLMProvider } from './ollamaProvider';
 import { OAIBYOKLMProvider } from './openAIProvider';
 import { OpenRouterLMProvider } from './openRouterProvider';
@@ -34,6 +35,7 @@ export class BYOKContrib extends Disposable implements IExtensionContribution {
 	private _providersRegistered = false;
 	private _knownModelsRefreshed = false;
 	private _knownModelsRefreshTargets: ReadonlyArray<readonly [string, AbstractLanguageModelChatProvider]> = [];
+	private _novaLocalEndpoints: NovaLocalEndpointsSync | undefined; // NOVA
 
 	constructor(
 		@IFetcherService private readonly _fetcherService: IFetcherService,
@@ -85,6 +87,8 @@ export class BYOKContrib extends Disposable implements IExtensionContribution {
 			}
 			this._providersRegistered = true;
 			this._logService.info(`BYOK: registered ${this._providers.size} provider(s): ${Array.from(this._providers.keys()).join(', ')}`);
+			// NOVA: local model servers become Custom Endpoint groups by themselves
+			this._novaLocalEndpoints ??= this._register(new NovaLocalEndpointsSync(this._logService));
 			if (!this._knownModelsRefreshed) {
 				this._knownModelsRefreshed = true;
 				void this._refreshKnownModels().catch(err => {

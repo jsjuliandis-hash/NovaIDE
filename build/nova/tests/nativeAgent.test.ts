@@ -16,6 +16,10 @@
  *  Copilot setup/sign-in anywhere (title bar, status bar, Accounts, Add Models, chat), Copilot API URLs
  *  out of product.json, no Microsoft survey, and the per-turn request limit with Nova's text and default.
  *
+ *  Phase 3 (2026-12-03), models: OpenRouter lists the free models first and only them by default, and the
+ *  local model servers (`nova.agents.novaAgent.localEndpoints`) become Custom Endpoint groups by themselves.
+ *  The behavior is unit tested next to the code (novaModels.spec.ts, novaLocalModelGroups.test.ts).
+ *
  *  The real files are read; a test fails when the Nova line is gone or the upstream line is back.
  *-------------------------------------------------------------------------------------------*/
 
@@ -188,4 +192,24 @@ test('per-turn request limit: Nova default and text, and no Microsoft survey', (
 	const survey = copilot('src', 'platform', 'survey', 'vscode', 'surveyServiceImpl.ts');
 	assert.match(survey, /const novaPromptsSurvey = false as boolean;/);
 	assert.match(survey, /private async promptSurvey\([^)]*\): Promise<void> \{\s*if \(!novaPromptsSurvey\) \{\s*return;/);
+});
+
+// ---- Phase 3: models
+
+test('OpenRouter: free models first, "free only" on by default, no image or audio generators', () => {
+	const manifest = JSON.parse(copilot('package.json')) as { contributes: { configuration: { title: string; properties: Record<string, { default?: unknown }> }[] } };
+	const section = manifest.contributes.configuration[0];
+	assert.equal(section.title, 'Nova Agent', 'the settings section is called GitHub Copilot Chat again');
+	assert.equal(section.properties['nova.agent.openRouter.freeOnly']?.default, true);
+	const provider = copilot('src', 'extension', 'byok', 'vscode-node', 'openRouterProvider.ts');
+	assert.match(provider, /return novaOrderOpenRouterModels\(models, this\._novaFreeModels, workspace\.getConfiguration\(\)\.get<boolean>\(novaFreeOnlySetting, true\)\);/);
+	assert.match(provider, /if \(\(openRouterModelData\.architecture\?\.output_modalities \?\? \['text'\]\)\.some\(modality => modality !== 'text'\)\) \{\s*return undefined;/);
+});
+
+test('local model servers become Custom Endpoint groups by themselves', () => {
+	const byok = copilot('src', 'extension', 'byok', 'vscode-node', 'byokContribution.ts');
+	assert.match(byok, /this\._novaLocalEndpoints \?\?= this\._register\(new NovaLocalEndpointsSync\(this\._logService\)\);/);
+	assert.match(copilot('src', 'extension', 'byok', 'vscode-node', 'novaLocalEndpoints.ts'), /const syncCommand = '_nova\.chat\.syncLocalModelGroups';/);
+	assert.match(core('contrib', 'chat', 'browser', 'chat.shared.contribution.ts'), /^import '\.\/novaLocalModelGroups\.js'; \/\/ NOVA/m);
+	assert.match(core('contrib', 'chat', 'browser', 'novaLocalModelGroups.ts'), /export const NOVA_SYNC_LOCAL_MODEL_GROUPS_COMMAND = '_nova\.chat\.syncLocalModelGroups';/);
 });
