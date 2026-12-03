@@ -89,7 +89,7 @@ export const terminalChatAgentToolsConfiguration: IStringDictionary<IConfigurati
 		restricted: true,
 		description: localize('autoApproveMode.description', "Controls whether to allow auto approval in the run in terminal tool."),
 		type: 'boolean',
-		default: true,
+		default: false, // NOVA: terminal commands always ask (Nova's rule); upstream auto-approves commands it deems safe
 		policy: {
 			name: 'ChatToolsTerminalEnableAutoApprove',
 			category: PolicyCategory.IntegratedTerminal,

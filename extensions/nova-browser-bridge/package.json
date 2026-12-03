@@ -26,6 +26,20 @@
   ],
   "main": "./out/extension",
   "contributes": {
+    "chatSkills": [
+      {
+        "path": "./media/nova-ide/SKILL.md",
+        "sessionTypes": [
+          "local"
+        ]
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "nova-ide",
+        "label": "Nova IDE"
+      }
+    ],
     "commands": [
       {
         "command": "novaBrowserBridge.selfTest",

@@ -60,6 +60,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<INovaB
 	const mcpUrl = `http://127.0.0.1:${bridge.port}/mcp`;
 	const restBaseUrl = `http://127.0.0.1:${bridge.port}/v1`;
 
+	// Nova's tools for the native agent of the Chat, listed under "MCP Servers" and "Configure Tools". The browser
+	// profile: the native agent has its own terminal and file tools, and the IDE interface tools (ide_ui_*) would
+	// only lengthen every request. The token stays in memory: the definition is asked for again after a reload.
+	context.subscriptions.push(vscode.lm.registerMcpServerDefinitionProvider('nova-ide', {
+		provideMcpServerDefinitions: () => [new vscode.McpHttpServerDefinition('Nova IDE', vscode.Uri.parse(`http://127.0.0.1:${bridge.port}/mcp/browser`), { Authorization: `Bearer ${token}` })]
+	}));
+
 	await writeBridgeFile({ url: restBaseUrl, token, pid: process.pid, cdpUrl: cdp.endpointUrl });
 	context.subscriptions.push({ dispose: () => void removeBridgeFile() });
 

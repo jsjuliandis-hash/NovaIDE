@@ -20,6 +20,9 @@
  *  local model servers (`nova.agents.novaAgent.localEndpoints`) become Custom Endpoint groups by themselves.
  *  The behavior is unit tested next to the code (novaModels.spec.ts, novaLocalModelGroups.test.ts).
  *
+ *  Phase 4 (2026-12-03, partial), Nova features: the Nova IDE MCP server, the persona and the Nova IDE skill
+ *  reach the native agent, and terminal commands always ask (Nova's rule).
+ *
  *  The real files are read; a test fails when the Nova line is gone or the upstream line is back.
  *-------------------------------------------------------------------------------------------*/
 
@@ -212,4 +215,30 @@ test('local model servers become Custom Endpoint groups by themselves', () => {
 	assert.match(copilot('src', 'extension', 'byok', 'vscode-node', 'novaLocalEndpoints.ts'), /const syncCommand = '_nova\.chat\.syncLocalModelGroups';/);
 	assert.match(core('contrib', 'chat', 'browser', 'chat.shared.contribution.ts'), /^import '\.\/novaLocalModelGroups\.js'; \/\/ NOVA/m);
 	assert.match(core('contrib', 'chat', 'browser', 'novaLocalModelGroups.ts'), /export const NOVA_SYNC_LOCAL_MODEL_GROUPS_COMMAND = '_nova\.chat\.syncLocalModelGroups';/);
+});
+
+// ---- Phase 4: Nova features in the native agent
+
+test('the Nova IDE MCP server (browser and IDE tools) is offered to the native agent', () => {
+	const manifest = JSON.parse(read('extensions', 'nova-browser-bridge', 'package.json')) as { contributes: { mcpServerDefinitionProviders?: { id: string }[]; chatSkills?: { path: string }[] } };
+	assert.deepEqual(manifest.contributes.mcpServerDefinitionProviders?.map(p => p.id), ['nova-ide']);
+	const extension = read('extensions', 'nova-browser-bridge', 'src', 'extension.ts');
+	assert.match(extension, /vscode\.lm\.registerMcpServerDefinitionProvider\('nova-ide', \{/);
+	// the browser profile: the native agent has its own terminal and file tools
+	assert.match(extension, /new vscode\.McpHttpServerDefinition\('Nova IDE', vscode\.Uri\.parse\(`http:\/\/127\.0\.0\.1:\$\{bridge\.port\}\/mcp\/browser`\), \{ Authorization: `Bearer \$\{token\}` \}\)/);
+	assert.deepEqual(manifest.contributes.chatSkills?.map(s => s.path), ['./media/nova-ide/SKILL.md']);
+});
+
+test('the Nova persona is an instruction applied to every native (local) request', () => {
+	const manifest = JSON.parse(read('extensions', 'nova-agent-bridge', 'package.json')) as { contributes: { chatInstructions?: { path: string; sessionTypes?: string[] }[] } };
+	assert.deepEqual(manifest.contributes.chatInstructions, [{ path: './media/nova-agent.instructions.md', sessionTypes: ['local'] }]);
+	const persona = read('extensions', 'nova-agent-bridge', 'media', 'nova-agent.instructions.md');
+	assert.match(persona, /^---\r?\n[^]*?applyTo: '\*\*'\r?\n---/);
+	assert.match(persona, /Fale em português do Brasil/);
+});
+
+test('terminal commands of the native agent always ask (no auto approval by default)', () => {
+	const configuration = read('src', 'vs', 'workbench', 'contrib', 'terminalContrib', 'chatAgentTools', 'common', 'terminalChatAgentToolsConfiguration.ts');
+	const block = configuration.slice(configuration.indexOf('[TerminalChatAgentToolsSettingId.EnableAutoApprove]: {'));
+	assert.match(block, /^[^]{0,400}?default: false, \/\/ NOVA/);
 });
