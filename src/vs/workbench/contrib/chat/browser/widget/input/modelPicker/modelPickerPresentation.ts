@@ -55,6 +55,8 @@ export function getCategoryLabel(category: string | undefined): string | undefin
 			return localize('chat.category.versatile', "Versatile");
 		case 'powerful':
 			return localize('chat.category.powerful', "Powerful");
+		case 'free': // NOVA: free OpenRouter models and the "Nova" router
+			return localize('nova.category.free', "Free");
 		default:
 			return typeof category === 'string'
 				? category.charAt(0).toUpperCase() + category.slice(1)

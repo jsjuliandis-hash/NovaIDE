@@ -393,10 +393,23 @@ suite('buildModelPickerItems', () => {
 		assert.strictEqual(actions.some(a => a.item?.id === 'restrictedModeTrust'), true);
 	});
 
+	// NOVA: free OpenRouter models open on top, "Nova" first; paid ones of the same key go under Other Models
+	test('free models get their own list with Nova first, paid ones stay under Other Models', () => {
+		const free = (model: ILanguageModelChatMetadataAndIdentifier) => ({ ...model, metadata: { ...model.metadata, category: 'free' } });
+		const items = callBuild([
+			createModel('anthropic/claude-sonnet-4', 'Claude Sonnet 4', 'openrouter'),
+			free(createModel('qwen/qwen3-coder:free', 'Qwen3 Coder (free)', 'openrouter')),
+			free(createModel('nova', 'Nova', 'openrouter')),
+		], { showAutoModel: false });
+		assert.deepStrictEqual(items.map(item => item.kind === ActionListItemKind.Separator ? `--${item.label ?? ''}` : item.label), [
+			'--Free', 'Nova', 'Qwen3 Coder (free)', '--', 'Other Models', 'Claude Sonnet 4',
+		]);
+	});
+
 	test('setupRequired shows an explanatory header and a Sign In action instead of auto', () => {
 		const items = callBuild([], { setupRequired: true, showManageModelsInSetupRequired: true, onRequestSetup: () => { } });
 		const actions = getActionItems(items);
-		assert.ok(items.some(i => i.kind === ActionListItemKind.Header && i.label === 'Sign in to use Copilot'));
+		assert.ok(items.some(i => i.kind === ActionListItemKind.Header && i.label === 'Create an OpenRouter account to start using it')); // NOVA
 		assert.strictEqual(actions.length, 2);
 		assert.strictEqual(actions[0].item?.id, 'setupRequiredSignIn');
 		assert.strictEqual(actions[0].item?.enabled, true);

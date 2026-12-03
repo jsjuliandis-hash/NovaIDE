@@ -383,7 +383,7 @@ export class PermissionPicker extends Disposable {
 				await this._selectLevel(item.level, isCurrentContext);
 			}
 		} else if (item.kind === 'learnMore') {
-			await this.openerService.open(URI.parse('https://aka.ms/vscode/docs/permissions'));
+			await this.openerService.open(URI.parse('https://github.com/jsjuliandis-hash/NovaIDE/blob/main/docs/permissoes.md')); // NOVA: Nova's permissions page
 		}
 	}
 

@@ -63,7 +63,9 @@ export class NativeLanguagePackService extends LanguagePackBaseService {
 		}
 
 		const translation = pack.translations[id];
-		return translation ? URI.file(translation) : undefined;
+		// NOVA: an installed language pack (e.g. Microsoft's pt-BR from the marketplace) does not know the
+		// Nova extensions; their own translations are in the config file the process was started with
+		return translation ? URI.file(translation) : this.getTranslationsUriFromActiveConfig(id, language);
 	}
 
 	// NOVA: the dev language pack from build/nova/devNls.ts is not an installed extension,

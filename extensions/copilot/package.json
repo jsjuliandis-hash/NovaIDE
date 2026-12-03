@@ -1814,6 +1814,24 @@
         }
       },
       {
+        "vendor": "nvidia",
+        "displayName": "NVIDIA",
+        "configuration": {
+          "type": "object",
+          "properties": {
+            "apiKey": {
+              "type": "string",
+              "secret": true,
+              "description": "API key for NVIDIA (build.nvidia.com)",
+              "title": "API Key"
+            }
+          },
+          "required": [
+            "apiKey"
+          ]
+        }
+      },
+      {
         "vendor": "openai",
         "displayName": "OpenAI",
         "configuration": {
@@ -2432,6 +2450,11 @@
       }
     ],
     "commands": [
+      {
+        "command": "nova.agent.openRouter.signIn",
+        "title": "%nova.command.openRouterSignIn%",
+        "category": "Nova Agent"
+      },
       {
         "command": "github.copilot.chat.triggerPermissiveSignIn",
         "title": "%github.copilot.command.triggerPermissiveSignIn%"
@@ -3516,7 +3539,7 @@
           },
           "nova.agent.openRouter.freeOnly": {
             "type": "boolean",
-            "default": true,
+            "default": false,
             "markdownDescription": "%nova.openRouter.freeOnly%"
           }
         }

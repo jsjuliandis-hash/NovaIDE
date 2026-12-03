@@ -63,20 +63,21 @@ export function buildUnavailableStateItems(options: IBuildModelPickerItemsOption
 	if (setupRequired) {
 		const enabled = !!options.actions.onRequestSetup;
 		const items: IActionListItem<IActionWidgetDropdownAction>[] = [
-			{ kind: ActionListItemKind.Header, label: localize('chat.modelPicker.setupRequired', "Sign in to use Copilot") },
+			// NOVA: no Copilot sign-in in Nova; "Create Free" runs the OpenRouter app login and the key comes back by itself
+			{ kind: ActionListItemKind.Header, label: localize('nova.modelPicker.createAccount', "Create an OpenRouter account to start using it") },
 			{
 				item: {
 					id: SETUP_REQUIRED_SIGN_IN_ACTION_ID,
 					enabled,
 					checked: false,
 					class: undefined,
-					tooltip: localize('chat.modelPicker.setupRequired.signInTooltip', "Sign in to GitHub Copilot to choose a model."),
-					label: localize('chat.modelPicker.setupRequired.signIn', "Sign in to use Copilot..."),
+					tooltip: localize('nova.modelPicker.createFreeTooltip', "Opens OpenRouter in the browser. Nova IDE receives the API key by itself, and the free models need no credit card."), // NOVA
+					label: localize('nova.modelPicker.createFreeAccount', "Create Free Account"), // NOVA
 					run: () => options.actions.onRequestSetup?.(),
 				},
 				kind: ActionListItemKind.Action,
-				label: localize('chat.modelPicker.setupRequired.signIn', "Sign in to use Copilot..."),
-				group: { title: '', icon: ThemeIcon.fromId(Codicon.signIn.id) },
+				label: localize('nova.modelPicker.createFreeAccount', "Create Free Account"), // NOVA
+				group: { title: '', icon: ThemeIcon.fromId(Codicon.gift.id) }, // NOVA
 				disabled: !enabled,
 				hideIcon: false,
 			},
@@ -208,6 +209,33 @@ function appendLeadingModels(context: IGroupedContext): ILanguageModelChatMetada
 		}
 	}
 	return autoModel;
+}
+
+/** NOVA: the category the native agent gives free models (OpenRouter's free ones and the "Nova" router). */
+export const NOVA_FREE_MODEL_CATEGORY = 'free';
+
+/** NOVA: "Nova", the router over the free OpenRouter models (extensions/copilot, novaRouter.ts). */
+export function isNovaRouterModel(model: ILanguageModelChatMetadataAndIdentifier): boolean {
+	return model.metadata.vendor === 'openrouter' && model.metadata.id === 'nova';
+}
+
+/**
+ * NOVA: the "Free" list, always open and on top: "Nova" first, then the free models in the provider's order.
+ * The paid models of the same key stay below, under "Other Models".
+ */
+function appendNovaFreeModels(context: IGroupedContext): void {
+	const { options, items } = context;
+	const free = options.models.filter(model => !context.placed.has(model.identifier) && model.metadata.category === NOVA_FREE_MODEL_CATEGORY);
+	if (free.length === 0) {
+		return;
+	}
+	free.sort((left, right) => Number(isNovaRouterModel(right)) - Number(isNovaRouterModel(left)));
+	items.push({ kind: ActionListItemKind.Separator, label: localize('nova.modelPicker.free', "Free") });
+	for (const model of free) {
+		context.markPlaced(model.identifier);
+		const { action, ariaDescription } = createModelAction(model, options.selectedModelId, options.actions.onSelect);
+		items.push(createModelItem(action, model, options.openerService, undefined, options.presentation.isUBB, ariaDescription, context.makePinAction(model), options.actions.onConfigure));
+	}
 }
 
 function appendPinnedModels(context: IGroupedContext): Set<string> {
@@ -388,6 +416,7 @@ function appendOtherModels(context: IGroupedContext): boolean {
 export function buildGroupedModelItems(options: IBuildModelPickerItemsOptions): IActionListItem<IActionWidgetDropdownAction>[] {
 	const context = createGroupedContext(options);
 	const autoModel = appendLeadingModels(context);
+	appendNovaFreeModels(context); // NOVA
 	const pinnedSet = appendPinnedModels(context);
 	appendPromotedModels(context, autoModel, pinnedSet);
 	const hasOtherModels = appendOtherModels(context);

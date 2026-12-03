@@ -4,27 +4,17 @@
  *  so they run in the background and talk through the Chat view.
  *-------------------------------------------------------------------------------------------*/
 
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { AgentDefinition, AgentSessionProvider, clearChatAndAnnounceSummary } from './agentSessions';
-import { NovaAgentRuntime } from './novaAgent';
+import { migrateOldAgentData, PERSONA_FILE_NAME, personaContent, promptsFolder, writeIfMissing } from './nativeAgent/novaAgentFeatures';
+import { NovaSchedules } from './nativeAgent/novaSchedules';
 import { remotePermissions, type INovaAgentRemoteApi } from './remotePermissions';
 import { RecentMetrics } from './requestMetrics';
 import { SummaryStore } from './summaryStore';
 
 const AGENTS: readonly AgentDefinition[] = [
-	{
-		// NOVA: Nova's own agent (Cline SDK inside this extension host), the default of the Chat.
-		type: 'nova-agent',
-		label: 'Nova Agent',
-		settingsSection: 'nova.agents.novaAgent',
-		defaultCommand: '',
-		defaultArgs: [],
-		loginHint: 'Nova Agent: Add Model Provider',
-		icon: 'nova-logo-nova',
-		runtime: 'cline',
-		knowsIdeManual: true,
-		usageSemantics: 'request-sum'
-	},
 	{
 		type: 'nova-opencode',
 		label: 'OpenCode',
@@ -76,29 +66,9 @@ const AGENTS: readonly AgentDefinition[] = [
 		loginHint: 'grok login',
 		icon: 'nova-logo-xai',
 		defaultVendor: 'xai'
-	},
-	{
-		type: 'nova-nvidia',
-		label: 'NVIDIA',
-		settingsSection: 'nova.agents.nvidia',
-		defaultCommand: 'opencode',
-		defaultArgs: ['acp'],
-		loginHint: '',
-		icon: 'nova-logo-nvidia',
-		defaultVendor: 'nvidia',
-		gateway: 'nvidia'
-	},
-	{
-		type: 'nova-openrouter',
-		label: 'OpenRouter',
-		settingsSection: 'nova.agents.openrouter',
-		defaultCommand: 'opencode',
-		defaultArgs: ['acp'],
-		loginHint: '',
-		icon: 'nova-logo-openrouter',
-		defaultVendor: 'openrouter',
-		gateway: 'openrouter'
 	}
+	// NVIDIA and OpenRouter are not agents here: they only hand out API keys, which the Nova Agent uses
+	// through "Add Models" (Language Models) of the Chat.
 ];
 
 /** Handed to the other Nova extensions through `getExtension('nova-ide.nova-agent-bridge').exports`. */
@@ -110,38 +80,80 @@ export function activate(context: vscode.ExtensionContext): INovaAgentBridgeApi 
 	const log = vscode.window.createOutputChannel('Nova Agents', { log: true });
 	context.subscriptions.push(log);
 	const metrics = new RecentMetrics();
-	const gatewayProviders: AgentSessionProvider[] = [];
 	const providers = new Map<string, AgentSessionProvider>();
 	const store = new SummaryStore(context.globalStorageUri);
-	const novaAgent = new NovaAgentRuntime(context, log);
-	context.subscriptions.push(novaAgent);
 	for (const agent of AGENTS) {
-		const provider = new AgentSessionProvider(agent, context.secrets, log, metrics, store, agent.runtime === 'cline' ? novaAgent : undefined);
+		const provider = new AgentSessionProvider(agent, context.secrets, log, metrics, store);
 		context.subscriptions.push(provider);
 		providers.set(agent.type, provider);
-		if (agent.gateway) {
-			gatewayProviders.push(provider);
-		}
 	}
-	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.setApiKey', async () => {
-		const picked = await vscode.window.showQuickPick(
-			gatewayProviders.map(provider => ({ label: provider.label, provider })),
-			{ title: vscode.l10n.t('Set API Key'), placeHolder: vscode.l10n.t('Choose the provider'), ignoreFocusOut: true }
-		);
-		await picked?.provider.askGatewayKey();
-	}));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.resumeSaved', () => resumeSaved(store, providers)));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.showLog', () => log.show()));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.exportMetrics', () => exportMetrics(metrics)));
-	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.addProvider', () => novaAgent.addProvider()));
-	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.removeProvider', () => novaAgent.removeProvider()));
-	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.editPersona', () => novaAgent.editPersona()));
-	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.openMemory', () => novaAgent.openMemory()));
-	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.openSkills', () => novaAgent.openSkillsFolder()));
-	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.schedules', () => novaAgent.manageSchedules()));
-	// Scheduled tasks keep running in later sessions; the scheduler only starts when there is a task.
-	void novaAgent.resumeSchedules().catch(error => log.warn(`[Nova Agent] could not resume the scheduled tasks: ${error}`));
+	registerNovaAgentFeatures(context, log);
+	void moveGatewayKeysToAddModels(context, log);
 	return { remote: remotePermissions };
+}
+
+/** API keys of the old NVIDIA and OpenRouter agent sessions (removed on 2026-12-03), and the "Add Models" vendor each one goes to. */
+const OLD_GATEWAY_KEYS: readonly { readonly secret: string; readonly vendor: string }[] = [
+	{ secret: 'nova.agents.nova-nvidia.NVIDIA_API_KEY', vendor: 'nvidia' },
+	{ secret: 'nova.agents.nova-openrouter.OPENROUTER_API_KEY', vendor: 'openrouter' },
+];
+
+/**
+ * The NVIDIA and OpenRouter keys the user had given to the old agent sessions go to "Add Models", where the
+ * Nova Agent uses them; once per key. A vendor that already has a group there keeps it.
+ */
+async function moveGatewayKeysToAddModels(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): Promise<void> {
+	for (const { secret, vendor } of OLD_GATEWAY_KEYS) {
+		const doneKey = `movedToAddModels.${secret}`;
+		if (context.globalState.get<boolean>(doneKey)) {
+			continue;
+		}
+		try {
+			const key = await context.secrets.get(secret);
+			if (key) {
+				const added = await vscode.commands.executeCommand<boolean>('_nova.chat.addApiKeyGroup', vendor, key);
+				log.info(`[Nova Agents] the ${vendor} key of the old agent session ${added ? 'was added to Add Models' : 'was not needed: Add Models already has a group'}`);
+			}
+			await context.globalState.update(doneKey, true);
+		} catch (error) {
+			log.warn(`[Nova Agents] could not move the ${vendor} key to Add Models: ${error}`);
+		}
+	}
+}
+
+/** Nova Agent (the native agent of the Chat): persona, memory, skills and scheduled tasks. */
+function registerNovaAgentFeatures(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): void {
+	// The folder of the old Nova Agent (Cline SDK): its schedules stay where they were; persona and memory are brought over once.
+	const dataDir = path.join(context.globalStorageUri.fsPath, 'nova-agent');
+	const storage = context.globalStorageUri.fsPath;
+	if (fs.existsSync(dataDir)) {
+		try {
+			const migrated = migrateOldAgentData(dataDir, storage);
+			if (migrated.persona || migrated.memories.length) {
+				log.info(`[Nova Agent] brought over from the old agent: ${[migrated.persona, ...migrated.memories].filter(Boolean).join(', ')}`);
+			}
+		} catch (error) {
+			log.warn(`[Nova Agent] could not bring over the old agent's persona and memory: ${error}`);
+		}
+	}
+	const schedules = new NovaSchedules(dataDir, log);
+	context.subscriptions.push(schedules);
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.editPersona', async () => {
+		const file = path.join(promptsFolder(storage), PERSONA_FILE_NAME);
+		writeIfMissing(file, personaContent());
+		await vscode.window.showTextDocument(vscode.Uri.file(file));
+		void vscode.window.setStatusBarMessage(vscode.l10n.t('The persona applies to the next message of every Nova Agent chat.'), 8000);
+	}));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.openMemory', () => vscode.commands.executeCommand('github.copilot.chat.tools.memory.showMemories')));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.openSkills', () => vscode.commands.executeCommand('aiCustomization.openManagementEditor', { section: 'skills' })));
+	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.novaAgent.schedules', () => schedules.manage()));
+	// Scheduled tasks keep running in later sessions; the scheduler only starts when there is a task.
+	if (NovaSchedules.hasSpecs(dataDir)) {
+		void schedules.ensureStarted().catch(error => log.warn(`[Nova Agent] could not resume the scheduled tasks: ${error}`));
+	}
 }
 
 /**

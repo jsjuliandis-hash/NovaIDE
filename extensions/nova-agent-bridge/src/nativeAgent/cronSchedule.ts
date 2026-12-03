@@ -1,7 +1,7 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE — nova-agent-bridge
- *  Scheduled tasks of the Nova Agent: the `.cron.md` spec files (same layout as Cline's cron
- *  specs: YAML-like front matter, the prompt as the body) and a five-field cron matcher. No
+ *  Scheduled tasks of the Nova Agent: the `.cron.md` spec files (YAML-like front matter, the prompt
+ *  as the body) and a five-field cron matcher. No
  *  vscode import, so the unit tests can run it under plain Node.
  *-------------------------------------------------------------------------------------------*/
 
@@ -176,4 +176,22 @@ export function nextRun(expression: string, from: Date): Date | undefined {
 export function minuteKey(date: Date): string {
 	const pad = (value: number) => String(value).padStart(2, '0');
 	return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}`;
+}
+
+/** Chat mode of the native agent for a spec mode: `plan` only reads; the others work as the Agent mode (terminal commands still ask). */
+export function nativeChatMode(mode: string): string {
+	return mode === 'plan' ? 'Plan' : 'Agent';
+}
+
+/** Whether this window should run a task tied to `workspace` (unset: any window with a folder open). */
+export function runsInThisWindow(workspace: string | undefined, openFolders: readonly string[]): boolean {
+	if (!workspace) {
+		return openFolders.length > 0;
+	}
+	const wanted = normalizeFolder(workspace);
+	return openFolders.some(folder => normalizeFolder(folder) === wanted);
+}
+
+function normalizeFolder(folder: string): string {
+	return folder.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 }

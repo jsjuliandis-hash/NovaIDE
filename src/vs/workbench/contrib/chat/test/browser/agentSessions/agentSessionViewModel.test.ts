@@ -2606,7 +2606,7 @@ suite('AgentSessions', () => {
 
 		test('should return correct icon for Local provider', () => {
 			const icon = getAgentSessionProviderIcon(AgentSessionProviders.Local);
-			assert.strictEqual(icon.id, Codicon.vm.id);
+			assert.strictEqual(icon.id, 'nova-logo-nova'); // NOVA: the Nova Agent logo
 		});
 
 		test('should return correct icon for Background provider', () => {
@@ -2685,7 +2685,7 @@ suite('AgentSessions', () => {
 
 				const session = viewModel.sessions[0];
 				assert.strictEqual(session.providerType, AgentSessionProviders.Local);
-				assert.strictEqual(session.icon.id, Codicon.vm.id);
+				assert.strictEqual(session.icon.id, 'nova-logo-nova'); // NOVA: the Nova Agent logo
 				assert.strictEqual(session.providerLabel, getAgentSessionProviderName(AgentSessionProviders.Local));
 			});
 		});

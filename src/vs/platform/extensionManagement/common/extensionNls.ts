@@ -6,7 +6,7 @@
 import { isObject, isString } from '../../../base/common/types.js';
 import { ILocalizedString } from '../../action/common/action.js';
 import { IExtensionManifest } from '../../extensions/common/extensions.js';
-import { localize } from '../../../nls.js';
+import { localize, NOVA_NATIVE_AGENT_EXTENSION_ID, novaRebrand } from '../../../nls.js';
 import { ILogger } from '../../log/common/log.js';
 
 export interface ITranslations {
@@ -16,11 +16,36 @@ export interface ITranslations {
 export function localizeManifest(logger: ILogger, extensionManifest: IExtensionManifest, translations: ITranslations, fallbackTranslations?: ITranslations): IExtensionManifest {
 	try {
 		replaceNLStrings(logger, extensionManifest, translations, fallbackTranslations);
+		// NOVA: the native agent (fork of the Copilot Chat extension) says "Nova IDE", in any language,
+		// in its localized texts and in the literal ones (command categories, labels, descriptions).
+		if (`${extensionManifest.publisher}.${extensionManifest.name}`.toLowerCase() === NOVA_NATIVE_AGENT_EXTENSION_ID) {
+			novaRebrandManifest(extensionManifest);
+		}
 	} catch (error) {
 		logger.error(error?.message ?? error);
 		/*Ignore Error*/
 	}
 	return extensionManifest;
+}
+
+/**
+ * NOVA: rebrands every string value of a manifest. Ids are safe: {@link novaRebrand} only replaces
+ * "Copilot" as a separate word (`github.copilot.x`, `openInCopilotCLI`, `GitHubCopilot` stay).
+ */
+function novaRebrandManifest(value: unknown): void {
+	if (Array.isArray(value)) {
+		value.forEach((item, index) => typeof item === 'string' ? value[index] = novaRebrand(item) : novaRebrandManifest(item));
+	} else if (isObject(value)) {
+		const record = value as Record<string, unknown>;
+		for (const key of Object.keys(record)) {
+			const item = record[key];
+			if (typeof item === 'string') {
+				record[key] = novaRebrand(item);
+			} else {
+				novaRebrandManifest(item);
+			}
+		}
+	}
 }
 
 /**

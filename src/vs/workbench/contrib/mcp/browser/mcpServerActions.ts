@@ -39,6 +39,7 @@ import Severity from '../../../../base/common/severity.js';
 import { ContributionEnablementState, isContributionDisabled, isContributionEnabled } from '../../chat/common/enablement.js';
 import { getWorkbenchMenuMotionContextMenuOptions } from '../../../browser/actions/menuMotion.js';
 import { McpConfigurationDestination } from './mcpConfigurationDestination.js';
+import { isNovaLockedMcpServer } from '../common/novaLockedMcpServer.js'; // NOVA
 
 export interface IMcpServerActionChangeEvent extends IActionChangeEvent {
 	readonly hidden?: boolean;
@@ -604,6 +605,9 @@ export class DisableMcpServerGloballyAction extends McpServerAction {
 
 	update(): void {
 		this.enabled = false;
+		if (isNovaLockedMcpServer(this.mcpServer?.id)) { // NOVA: the Nova IDE server cannot be disabled
+			return;
+		}
 		if (!this.mcpServer?.local) {
 			return;
 		}
@@ -638,6 +642,9 @@ export class DisableMcpServerForWorkspaceAction extends McpServerAction {
 
 	update(): void {
 		this.enabled = false;
+		if (isNovaLockedMcpServer(this.mcpServer?.id)) { // NOVA: the Nova IDE server cannot be disabled
+			return;
+		}
 		if (!this.mcpServer?.local) {
 			return;
 		}

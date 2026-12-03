@@ -470,9 +470,11 @@ export class ChatInputModelSelectionController extends Disposable {
 	 * on offer — but never a billable stand-in for a model the conversation is still awaiting.
 	 */
 	private _defaultModel(models: readonly ILanguageModelChatMetadataAndIdentifier[]): ILanguageModelChatMetadataAndIdentifier | undefined {
-		// NOVA: a Local chat never picks a Copilot model on its own; the user chooses one.
+		// NOVA: a Local chat never picks a Copilot model on its own. It starts on the model its provider
+		// declares as default ("Nova", the router over the free OpenRouter models), else on the first one.
 		if (this._runtime.getCurrentSessionType() === SessionType.Local) {
-			return undefined;
+			const usable = models.filter(model => model.metadata.vendor !== 'copilot');
+			return this._runtime.getDeclaredDefaultModel(usable) ?? usable[0];
 		}
 		return this._runtime.getDeclaredDefaultModel(models)
 			?? models.find(model => !isByokModel(model.metadata))

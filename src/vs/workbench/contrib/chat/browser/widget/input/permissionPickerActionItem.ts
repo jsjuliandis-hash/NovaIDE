@@ -307,7 +307,7 @@ export class PermissionPickerActionItem extends ChatInputPickerActionViewItem {
 					const ext = delegate.getExtensionPermissions?.();
 					const url = ext?.sessionType === SessionType.AgentHostClaude
 						? 'https://code.claude.com/docs/en/permission-modes#available-modes'
-						: 'https://aka.ms/vscode/docs/permissions';
+						: 'https://github.com/jsjuliandis-hash/NovaIDE/blob/main/docs/permissoes.md'; // NOVA: Nova's permissions page
 					await openerService.open(URI.parse(url));
 				}
 			}],

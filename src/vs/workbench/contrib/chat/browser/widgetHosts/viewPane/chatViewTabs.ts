@@ -10,6 +10,7 @@ import './media/chatViewTabs.css';
 import { $, addDisposableListener, append, EventHelper, EventType } from '../../../../../../base/browser/dom.js';
 import { renderAsPlaintext } from '../../../../../../base/browser/markdownRenderer.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
+import { timeout } from '../../../../../../base/common/async.js';
 import { Emitter } from '../../../../../../base/common/event.js';
 import { MarkdownString } from '../../../../../../base/common/htmlContent.js';
 import { KeyCode, KeyMod } from '../../../../../../base/common/keyCodes.js';
@@ -34,10 +35,10 @@ import { ChatContextKeys } from '../../../common/actions/chatContextKeys.js';
 import { ChatAgentLocation } from '../../../common/constants.js';
 import { IChatModelReference, IChatService } from '../../../common/chatService/chatService.js';
 import { IChatSessionProviderOptionItem, IChatSessionsService, localChatSessionType } from '../../../common/chatSessionsService.js';
-import { IChatModel } from '../../../common/model/chatModel.js';
+import { IChatModel, IChatResponseModel } from '../../../common/model/chatModel.js';
 import { isResponseVM } from '../../../common/model/chatViewModel.js';
 import { getChatSessionType, isUntitledChatSession } from '../../../common/model/chatUri.js';
-import { ChatViewId, IChatWidgetService } from '../../chat.js';
+import { ChatViewId, IChatWidget, IChatWidgetService } from '../../chat.js';
 
 /** What the tabs need from the Chat view that hosts them. */
 export interface IChatViewTabsDelegate {
@@ -277,7 +278,7 @@ export class ChatViewTabs extends Disposable {
 	getAgentName(tab: IChatViewTab): string {
 		const type = tab.resource ? getChatSessionType(tab.resource) : localChatSessionType;
 		return (type !== localChatSessionType ? this.chatSessionsService.getChatSessionContribution(type)?.displayName : undefined)
-			?? localize('nova.chatTabs.local', "Local");
+			?? localize('nova.chatTabs.local', "Nova Agent");
 	}
 
 	getModelName(tab: IChatViewTab): string | undefined {
@@ -568,7 +569,7 @@ registerAction2(class extends Action2 {
 
 /** Arguments of `workbench.action.chat.nova.openTab`. Names are matched without regard to case. */
 interface IOpenChatTabArgs {
-	/** Session type, name or display name of the provider (for example `nova-openrouter`, `OpenRouter`, `Claude Code`). Default: Local. */
+	/** Session type, name or display name of the provider (for example `nova-opencode`, `OpenCode`, `Claude Code`). Default: Local (the Nova Agent). */
 	readonly provider?: string;
 	readonly model?: string;
 	readonly mode?: string;
@@ -577,6 +578,33 @@ interface IOpenChatTabArgs {
 	readonly options?: Record<string, string>;
 	/** Sent as the first message of the new tab. */
 	readonly prompt?: string;
+	/** NOVA: with a prompt, wait until the answer is complete and return its text (scheduled tasks write it to a report). */
+	readonly waitForResponse?: boolean;
+}
+
+const NOVA_LOCAL_MODELS_TIMEOUT = 15_000;
+
+/** NOVA: waits until the chat input of a Local tab lists its models (the providers register them after startup). */
+async function novaWaitForLocalModels(widget: IChatWidget): Promise<void> {
+	const deadline = Date.now() + NOVA_LOCAL_MODELS_TIMEOUT;
+	while (!widget.input.availableLanguageModels.length && Date.now() < deadline) {
+		await timeout(250);
+	}
+}
+
+/** NOVA: resolves when the response is complete (or cancelled). */
+function novaWhenComplete(response: IChatResponseModel): Promise<void> {
+	if (response.isComplete) {
+		return Promise.resolve();
+	}
+	return new Promise(resolve => {
+		const listener = response.onDidChange(() => {
+			if (response.isComplete) {
+				listener.dispose();
+				resolve();
+			}
+		});
+	});
 }
 
 const OPTION_GROUP_TIMEOUT = 30_000;
@@ -700,7 +728,32 @@ registerAction2(class extends Action2 {
 		}
 
 		const applied: Record<string, string> = {};
-		if (requested.size && sessionType !== localChatSessionType) {
+		const localWidget = sessionType === localChatSessionType ? chatWidgetService.getWidgetBySessionResource(resource) : undefined;
+		if (requested.size && localWidget) {
+			// NOVA: a Nova Agent (Local) tab picks its mode and model in the input box, not in provider pickers.
+			for (const [key, value] of requested) {
+				if (key === 'mode') {
+					localWidget.input.setChatMode(value, false);
+					const mode = localWidget.input.currentModeObs.get();
+					if ([mode.id, mode.name.get()].some(n => normalizeName(n) === normalizeName(value))) {
+						applied.mode = mode.name.get();
+					} else {
+						problems.push(`No mode "${value}"; the tab uses "${mode.name.get()}".`);
+					}
+				} else if (key === 'model') {
+					await novaWaitForLocalModels(localWidget);
+					const models = localWidget.input.availableLanguageModels;
+					const candidates = findOptionItems(models.map(m => ({ id: m.identifier, name: m.metadata.name })), value);
+					if (candidates.length === 1 && localWidget.input.switchModelByIdentifier(candidates[0].id)) {
+						applied.model = candidates[0].name;
+					} else {
+						problems.push(`${candidates.length ? `"${value}" matches ${candidates.length} models` : `No model "${value}"`}. Models: ${models.slice(0, 40).map(m => m.metadata.name).join(', ')}.`);
+					}
+				} else {
+					problems.push(`A Nova Agent tab has no picker "${key}"; only mode and model.`);
+				}
+			}
+		} else if (requested.size && sessionType !== localChatSessionType) {
 			await waitForOptionGroups(chatSessionsService, sessionType);
 			const groups = chatSessionsService.getOptionGroupsForSessionType(sessionType) ?? [];
 			const updates = new Map<string, string>();
@@ -730,18 +783,25 @@ registerAction2(class extends Action2 {
 			problems.push('The Local provider has no provider pickers; pass a provider.');
 		}
 
+		let answer: { text: string; canceled: boolean; error?: string } | undefined;
 		if (args?.prompt) {
 			// Through the widget, so the tab shows the conversation: a request sent straight to the chat service commits the
 			// untitled session to a new resource that the widget never switches to (the tab stays on the welcome screen).
 			const widget = chatWidgetService.getWidgetBySessionResource(resource);
+			let response: IChatResponseModel | undefined;
 			if (widget) {
-				await widget.acceptInput(args.prompt, { preserveFocus: true });
+				response = await widget.acceptInput(args.prompt, { preserveFocus: true });
 			} else {
-				await chatService.sendRequest(resource, args.prompt, { agentIdSilent: sessionType });
+				const sent = await chatService.sendRequest(resource, args.prompt, { agentIdSilent: sessionType });
+				response = sent.kind === 'sent' ? await sent.data.responseCreatedPromise : undefined;
+			}
+			if (args.waitForResponse && response) { // NOVA
+				await novaWhenComplete(response);
+				answer = { text: response.response.toString(), canceled: response.isCanceled, error: response.result?.errorDetails?.message };
 			}
 		}
 
-		return { opened: true, provider: sessionType, session: resource.toString(), selected: applied, promptSent: !!args?.prompt, problems };
+		return { opened: true, provider: sessionType, session: resource.toString(), selected: applied, promptSent: !!args?.prompt, problems, ...(answer ? { response: answer } : {}) };
 	}
 });
 

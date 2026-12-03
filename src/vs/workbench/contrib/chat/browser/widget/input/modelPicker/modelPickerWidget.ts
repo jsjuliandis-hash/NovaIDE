@@ -22,7 +22,6 @@ import { localize } from '../../../../../../../nls.js';
 import { IActionListHeaderLink } from '../../../../../../../platform/actionWidget/browser/actionList.js';
 import { IActionWidgetService } from '../../../../../../../platform/actionWidget/browser/actionWidget.js';
 import { IActionWidgetDropdownAction } from '../../../../../../../platform/actionWidget/browser/actionWidgetDropdown.js';
-import { AgentHostAllowSignedOutWhenUsableSettingId } from '../../../../../../../platform/agentHost/common/agentService.js';
 import { ICommandService } from '../../../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../../../platform/configuration/common/configuration.js';
 import { IOpenerService } from '../../../../../../../platform/opener/common/opener.js';
@@ -34,7 +33,7 @@ import { COPILOT_VENDOR_ID, getLanguageModelProviderDisplayName, IModelControlEn
 import { getLanguageModelDisplayNameWithSubscriptionSource } from '../../../../common/languageModelSourcePresentation.js';
 import { IChatEntitlementService } from '../../../../../../services/chat/common/chatEntitlementService.js';
 import { IModelPickerDelegate } from './modelPickerActionItem.js';
-import { CHAT_SETUP_ACTION_ID } from '../../../actions/chatActions.js';
+import { NOVA_OPENROUTER_SIGN_IN_COMMAND } from '../../../novaOpenRouterGroup.js'; // NOVA
 import { IUriIdentityService } from '../../../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { GitHubPaths, IDefaultAccountService } from '../../../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { IUpdateService } from '../../../../../../../platform/update/common/update.js';
@@ -344,7 +343,8 @@ export class ModelPickerWidget extends Disposable {
 	 * refreshes the picker.
 	 */
 	private _requestSetup(): void {
-		this._commandService.executeCommand(CHAT_SETUP_ACTION_ID);
+		// NOVA: no Copilot setup in Nova; "Create Free" connects OpenRouter by its app login
+		this._commandService.executeCommand(NOVA_OPENROUTER_SIGN_IN_COMMAND);
 	}
 
 	render(container: HTMLElement): void {
@@ -470,8 +470,8 @@ export class ModelPickerWidget extends Disposable {
 		return [{
 			vendor: COPILOT_VENDOR_ID,
 			label: getLanguageModelProviderDisplayName(this._languageModelsService, COPILOT_VENDOR_ID),
-			message: localize('chat.modelPicker.signInMessage', "Sign in to see available models."),
-			action: { label: localize('chat.modelPicker.signIn', "Sign in"), run: () => this._requestSetup() },
+			message: localize('nova.modelPicker.createAccount', "Create an OpenRouter account to start using it"), // NOVA
+			action: { label: localize('nova.modelPicker.createFreeAccount', "Create Free Account"), run: () => this._requestSetup() }, // NOVA
 		}];
 	}
 
@@ -605,7 +605,7 @@ export class ModelPickerWidget extends Disposable {
 				...presentation,
 				restrictedMode: this.isRestrictedMode(),
 				setupRequired: this.isSetupRequired(),
-				showManageModelsInSetupRequired: this._configurationService.getValue<boolean>(AgentHostAllowSignedOutWhenUsableSettingId) === true,
+				showManageModelsInSetupRequired: true, // NOVA: a local model or a key of another provider is added there
 				isUBB: !!this._entitlementService.quotas.usageBasedBilling,
 			},
 			actions: {
@@ -781,7 +781,7 @@ export class ModelPickerWidget extends Disposable {
 		const ariaLabel = restrictedMode
 			? localize('chat.modelPicker.ariaLabelRestricted', "Models, unavailable while in Restricted mode")
 			: setupRequired
-				? localize('chat.modelPicker.ariaLabelSetupRequired', "Models, sign in to use Copilot")
+				? localize('nova.modelPicker.ariaLabelCreateAccount', "Models, create an OpenRouter account to start using it") // NOVA
 				: configSummary
 					? localize('chat.modelPicker.ariaLabelConfigured', "Models, {0}, {1}", modelLabel, configSummary)
 					: localize('chat.modelPicker.ariaLabel', "Models, {0}", modelLabel);

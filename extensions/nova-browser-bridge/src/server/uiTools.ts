@@ -231,7 +231,7 @@ export function registerUiTools(server: McpServer): void {
 		{
 			description: 'Open a NEW chat tab in the IDE (the current tab and its conversation stay open) for a provider, with model, mode and effort already selected, optionally sending the first message. Prefer this over clicking through the pickers. Returns what was selected; if a name does not match, the result lists the valid providers, pickers and options, so call it again with the right ones.',
 			inputSchema: {
-				provider: z.string().optional().describe('Provider: "Claude Code", "Codex CLI", "Gemini CLI", "OpenCode", "NVIDIA", "OpenRouter" (or the session type, for example "nova-openrouter"). Default: Local, with no provider.'),
+				provider: z.string().optional().describe('Provider: "Claude Code", "Codex CLI", "Gemini CLI", "Grok CLI", "OpenCode" (or the session type, for example "nova-opencode"). Default: a Nova Agent tab, where model and mode work too.'),
 				model: z.string().optional().describe('Model id or name, for example "Sonnet 5" or "openrouter/free". A unique partial name works.'),
 				mode: z.string().optional().describe('Mode / permission mode, for example "Accept edits".'),
 				effort: z.string().optional().describe('Thinking / reasoning effort, when the provider has one.'),

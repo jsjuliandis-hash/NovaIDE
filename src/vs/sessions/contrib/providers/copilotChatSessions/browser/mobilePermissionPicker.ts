@@ -99,7 +99,7 @@ export class MobilePermissionPicker extends PermissionPicker {
 				return;
 			}
 			if (id === LEARN_MORE_ID) {
-				await this.openerService.open(URI.parse('https://aka.ms/vscode/docs/permissions'));
+				await this.openerService.open(URI.parse('https://github.com/jsjuliandis-hash/NovaIDE/blob/main/docs/permissoes.md')); // NOVA: Nova's permissions page
 				return;
 			}
 			await this._selectLevel(id as ChatPermissionLevel);

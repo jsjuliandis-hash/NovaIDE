@@ -958,6 +958,18 @@ suite('Workbench - MCP - Registry', () => {
 			assert.ok(!isContributionEnabled(enablementModel.readEnabled('col-2.srv-a')));
 		});
 
+		test('NOVA: the Nova IDE server stays enabled, even when disabled or stored as disabled', () => {
+			setupModel();
+			const novaId = 'nova-ide.nova-browser-bridge/Nova IDE';
+			baseEnablement.setEnabled(novaId, ContributionEnablementState.DisabledProfile);
+			enablementModel.setEnabled(novaId, ContributionEnablementState.DisabledWorkspace);
+			enablementModel.setEnabled('other.ext/Other', ContributionEnablementState.DisabledProfile);
+			assert.deepStrictEqual(
+				[enablementModel.readEnabled(novaId), enablementModel.readProfileEnabled(novaId), isContributionEnabled(enablementModel.readEnabled('other.ext/Other'))],
+				[ContributionEnablementState.EnabledProfile, true, false],
+			);
+		});
+
 		test('does not disable servers with different labels', () => {
 			const col1 = createCollectionWithServers('col-1', 0, [{ id: 'col-1.srv-a', label: 'Server A' }]);
 			const col2 = createCollectionWithServers('col-2', 100, [{ id: 'col-2.srv-b', label: 'Server B' }]);

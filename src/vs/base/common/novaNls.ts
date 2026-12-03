@@ -18,10 +18,30 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 		},
 		'vs/workbench/contrib/chat/browser/widget/chatWidget': {
 			'nova.chat.chooseProvider.title': 'Escolha um Provedor para Começar',
-			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode, Codex CLI, Gemini CLI, NVIDIA ou OpenRouter (os dois últimos têm modelos gratuitos). Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats Locais, escolha um modelo na caixa de texto.',
+			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode, Codex CLI, Gemini CLI, NVIDIA ou OpenRouter (os dois últimos têm modelos gratuitos). Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats do Nova Agent, escolha um modelo na caixa de texto, ou clique ali em **Criar conta grátis** para usar os modelos grátis do OpenRouter.',
 		},
 		'vs/workbench/contrib/chat/browser/widget/input/sessionTargetPickerActionItem': {
-			'nova.sessionTarget.providers': 'Provedores',
+		},
+		'vs/workbench/contrib/chat/browser/agentSessions/agentSessions': {
+			'nova.session.providerLabel.local': 'Nova Agent',
+		},
+		'vs/workbench/contrib/chat/browser/widget/input/modelPicker/modelPickerItemSections': {
+			'nova.modelPicker.createAccount': 'Crie uma conta no OpenRouter para começar a usar',
+			'nova.modelPicker.createFreeAccount': 'Criar conta grátis',
+			'nova.modelPicker.free': 'Grátis',
+			'chat.modelPicker.otherModels': 'Outros Modelos',
+			'nova.modelPicker.createFreeTooltip': 'Abre o OpenRouter no navegador. A Nova IDE recebe a chave de API sozinha, e os modelos grátis não pedem cartão de crédito.',
+		},
+		'vs/workbench/contrib/chat/browser/widget/input/modelPicker/modelPickerPresentation': {
+			'nova.category.free': 'Grátis',
+		},
+		'vs/workbench/contrib/chat/browser/widget/input/modelPicker/modelPickerItems': {
+			'chat.manageModels': 'Gerenciar Modelos...',
+		},
+		'vs/workbench/contrib/chat/browser/widget/input/modelPicker/modelPickerWidget': {
+			'nova.modelPicker.createAccount': 'Crie uma conta no OpenRouter para começar a usar',
+			'nova.modelPicker.createFreeAccount': 'Criar conta grátis',
+			'nova.modelPicker.ariaLabelCreateAccount': 'Modelos, crie uma conta no OpenRouter para começar a usar',
 		},
 		'vs/workbench/contrib/chat/browser/chatSessions/chatSessionPickerActionItem': {
 			'nova.chatSessionPicker.search': 'Pesquisar {0}',
@@ -38,7 +58,7 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 			'nova.chatTabs.newChat': 'Novo Chat',
 			'nova.chat.sendInput': 'Enviar Mensagem ao Chat em Foco',
 			'nova.chat.compact': 'Salvar e Limpar a Conversa (Salvar da Nova)',
-			'nova.chatTabs.local': 'Local',
+			'nova.chatTabs.local': 'Nova Agent',
 			'nova.chatTabs.new': 'Nova Aba de Chat',
 			'nova.chatTabs.needsInput': 'Aguardando você',
 			'nova.chatTabs.running': 'Trabalhando…',
@@ -192,7 +212,7 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 			'nova.tts.speed': 'Velocidade da fala. 1 é o normal.',
 			'nova.tts.language': 'Idioma do texto lido em voz alta, por exemplo `pt-BR` ou `en-US`. A voz de cada provedor precisa falar esse idioma.',
 			'nova.tts.piper.voice': 'Voz do Piper.',
-			'nova.tts.edge.voice': 'Nome da voz do Edge TTS Neural, por exemplo `pt-BR-FranciscaNeural` ou `pt-BR-AntonioNeural`.',
+			'nova.tts.edge.voice': 'Nome da voz do Edge TTS Neural, por exemplo `pt-BR-ThalitaMultilingualNeural`, `pt-BR-FranciscaNeural` ou `pt-BR-AntonioNeural`.',
 			'nova.tts.azure.voice': 'Nome da voz do Azure, por exemplo `pt-BR-FranciscaNeural`, `pt-BR-ThalitaNeural` ou `pt-BR-AntonioNeural`.',
 			'nova.tts.azure.region': 'Região do seu recurso Azure Speech.',
 			'nova.tts.google.voice': 'Nome da voz do Google, por exemplo `pt-BR-Chirp3-HD-Aoede` ou `pt-BR-Neural2-A`.',
@@ -200,5 +220,13 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 			'nova.tts.amazon.voice': 'Voz do Amazon Polly, por exemplo `Camila`, `Vitoria` ou `Thiago`.',
 			'nova.tts.amazon.region': 'Região da AWS usada no Amazon Polly.',
 		},
+		// the language pack still has the old meaning ("O Copilot usa suas configurações definidas")
+		'vs/workbench/contrib/chat/browser/widget/input/permissionPickerActionItem': {
+			'permissions.default.subtext': 'Pergunta quando as configurações de aprovação não se aplicam',
+		},
+		'vs/sessions/contrib/providers/copilotChatSessions/browser/permissionPicker': {
+			'permissions.default.subtext': 'Pergunta quando as configurações de aprovação não se aplicam',
+		},
 	},
 };
+

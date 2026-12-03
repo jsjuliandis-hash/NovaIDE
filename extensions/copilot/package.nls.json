@@ -528,5 +528,6 @@
 	"github.copilot.command.sessions.refreshChanges": "Refresh",
 	"github.copilot.command.sessions.initializeRepository": "Initialize Repository",
 	"nova.openRouter.freeOnly": "List only the free OpenRouter models (ids ending in `:free` or with zero price) in the model picker. Turn it off to also see the paid models, which use the credit of your OpenRouter account.",
-	"nova.description": "Nova IDE's built-in AI agent: chat, edits and tools with the models you choose, without GitHub or telemetry."
+	"nova.description": "Nova IDE's built-in AI agent: chat, edits and tools with the models you choose, without GitHub or telemetry.",
+	"nova.command.openRouterSignIn": "Connect OpenRouter (Create Free Account)"
 }

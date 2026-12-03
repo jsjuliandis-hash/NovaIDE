@@ -66,6 +66,7 @@ import { WorkbenchList } from '../../../../../platform/list/browser/listService.
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { ExtensionEditorTab, IExtensionsWorkbenchService } from '../../../extensions/common/extensions.js';
 import { ActiveSessionMcpServerMatcher, type AgentHostMcpServer, getRuntimeServerMatchKeys, getUniqueMcpMatchKeys, isMcpServerInUse } from './mcpServerCount.js';
+import { isNovaLockedMcpServer } from '../../../mcp/common/novaLockedMcpServer.js'; // NOVA
 
 export type { AgentHostMcpServer } from './mcpServerCount.js';
 
@@ -1159,6 +1160,9 @@ function createAgentHostMcpServerEnablementAction(agentHostCustomizations: IAgen
 
 /** Creates durable profile/workspace actions for a locally backed built-in server row. */
 export function getLocalMcpServerEnablementActions(mcpService: IMcpService, serverId: string, isEmptyWorkbench: boolean, options: { readonly includeWorkspace?: boolean; readonly activeSessionServer?: AgentHostMcpServer } = {}): IAction[] {
+	if (isNovaLockedMcpServer(serverId)) { // NOVA: the Nova IDE server cannot be disabled
+		return [];
+	}
 	const includeWorkspace = options.includeWorkspace ?? true;
 	const disabled = options.activeSessionServer
 		? !getActiveSessionServerPresentation(options.activeSessionServer).enabled
@@ -2032,7 +2036,7 @@ export class McpListWidget extends Disposable {
 			const blockedByPlugin = currentEntry && getMcpDisabledReason(currentEntry)?.source === 'plugin';
 			const toggleLabel = enabled ? localize('disableMcpServerAria', "Disable {0}", label) : localize('enableMcpServerAria', "Enable {0}", label);
 			const accessibleLabel = blockedByPlugin ? localize('mcpServerManagedByPluginAria', "{0} is disabled by its plugin", label) : toggleLabel;
-			toggle.disabled = !currentEntry || !!blockedByPlugin;
+			toggle.disabled = !currentEntry || !!blockedByPlugin || this.isInstalledEntryLocked(currentEntry); // NOVA: isInstalledEntryLocked
 			toggle.checked = enabled;
 			toggle.setAriaLabel(accessibleLabel);
 			updateTabbability();
@@ -2307,7 +2311,7 @@ export class McpListWidget extends Disposable {
 		}));
 		const update = () => {
 			enabled = this.isInstalledEntryEnabled(getEntry());
-			toggle.disabled = getMcpDisabledReason(getEntry())?.source === 'plugin';
+			toggle.disabled = getMcpDisabledReason(getEntry())?.source === 'plugin' || this.isInstalledEntryLocked(getEntry()); // NOVA: isInstalledEntryLocked
 			toggle.checked = enabled;
 			updateLabel();
 		};
@@ -2397,6 +2401,12 @@ export class McpListWidget extends Disposable {
 		const localServer = entry.type === 'session-server-item' ? undefined : entry.localServer;
 		const serverId = localServer?.definition.id ?? (entry.type === 'server-item' ? entry.server.id : undefined);
 		return isPrimaryMcpServerEnabled(this.mcpService, serverId, activeSessionServer);
+	}
+
+	/** NOVA: the Nova IDE server (browser and IDE tools) is always on; its switch cannot be turned off. */
+	private isInstalledEntryLocked(entry: IMcpInstalledEntry): boolean {
+		const localServer = entry.type === 'session-server-item' ? undefined : entry.localServer;
+		return isNovaLockedMcpServer(localServer?.definition.id ?? (entry.type === 'server-item' ? entry.server.id : undefined));
 	}
 
 	private isInstalledEntryInUse(entry: IMcpInstalledEntry): boolean {

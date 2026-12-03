@@ -335,9 +335,6 @@ export function isSupportedChatFileScheme(accessor: ServicesAccessor, scheme: st
 	return true;
 }
 
-/** NOVA: chat session type of the Nova Agent, contributed by the nova-agent-bridge extension. */
-export const NOVA_AGENT_SESSION_TYPE = 'nova-agent';
-
 /**
  * Returns the effective default session type for a new chat in the VS Code
  * editor window.
@@ -358,9 +355,9 @@ export function getComputedDefaultSessionType(
 		return localChatSessionType;
 	}
 
-	// NOVA: Nova's own agent (nova-agent-bridge) is the default of the Chat; no Copilot agent is chosen by default.
-	if (chatSessionsService.getChatSessionContribution(NOVA_AGENT_SESSION_TYPE) && isVisibleEditorChatSessionType(NOVA_AGENT_SESSION_TYPE, configurationService, chatSessionsService, workspace, managedSandboxEnforced, agentHostEnabled)) {
-		return NOVA_AGENT_SESSION_TYPE;
+	// NOVA: the native Nova Agent (the Local session) is the default of the Chat; no Copilot agent is chosen by default.
+	if (isEditorLocalAgentEnabled(configurationService, workspace, agentHostEnabled && managedSandboxEnforced)) {
+		return localChatSessionType;
 	}
 
 	if (agentHostEnabled && isCopilotHarnessDefault(configurationService, managedSandboxEnforced)) {

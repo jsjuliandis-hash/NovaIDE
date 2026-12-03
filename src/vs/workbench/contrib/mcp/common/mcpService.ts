@@ -7,16 +7,17 @@ import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { equals as arraysEqual } from '../../../../base/common/arrays.js';
 import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
-import { autorun, derived, IObservable, ISettableObservable, observableValue, transaction } from '../../../../base/common/observable.js';
+import { autorun, derived, IObservable, IReader, ISettableObservable, ITransaction, observableValue, transaction } from '../../../../base/common/observable.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { mcpAutoStartConfig, McpAutoStartValue } from '../../../../platform/mcp/common/mcpManagement.js';
 import { observableConfigValue } from '../../../../platform/observable/common/platformObservableUtils.js';
 import { IStorageService, StorageScope } from '../../../../platform/storage/common/storage.js';
-import { CollisionEnablementModel, EnablementModel, isContributionEnabled } from '../../chat/common/enablement.js';
+import { CollisionEnablementModel, ContributionEnablementState, EnablementModel, isContributionEnabled } from '../../chat/common/enablement.js';
 import { McpCollisionBehavior, mcpServerCollisionBehaviorSection } from './mcpConfiguration.js';
 import { IMcpRegistry } from './mcpRegistryTypes.js';
+import { isNovaLockedMcpServer } from './novaLockedMcpServer.js'; // NOVA
 import { McpPrefixGenerator, McpServer, McpServerMetadataCache } from './mcpServer.js';
 import { IAutostartResult, IMcpServer, IMcpService, McpCollectionDefinition, McpConnectionState, McpDefinitionReference, McpServerCacheState, McpServerDefinition, McpStartServerInteraction, UserInteractionRequiredError } from './mcpTypes.js';
 import { startServerAndWaitForLiveTools } from './mcpTypesUtils.js';
@@ -296,5 +297,21 @@ export class McpCollisionEnablementModel extends CollisionEnablementModel {
 			return groups;
 		});
 		super(base, collisionGroups);
+	}
+
+	// NOVA: the Nova IDE server (browser and IDE tools) is always on, whatever was stored or asked.
+	override readEnabled(key: string, reader?: IReader): ContributionEnablementState {
+		return isNovaLockedMcpServer(key) ? ContributionEnablementState.EnabledProfile : super.readEnabled(key, reader);
+	}
+
+	override readProfileEnabled(key: string, reader?: IReader): boolean {
+		return isNovaLockedMcpServer(key) || super.readProfileEnabled(key, reader);
+	}
+
+	override setEnabled(key: string, state: ContributionEnablementState, tx?: ITransaction): void {
+		if (isNovaLockedMcpServer(key) && !isContributionEnabled(state)) {
+			return;
+		}
+		super.setEnabled(key, state, tx);
 	}
 }

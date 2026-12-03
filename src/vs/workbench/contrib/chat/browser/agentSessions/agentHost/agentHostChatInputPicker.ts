@@ -67,7 +67,7 @@ import { IPreferencesService } from '../../../../../services/preferences/common/
 const FILTER_THRESHOLD = 10;
 
 const LEARN_MORE_VALUE = '__agentHostChatInputPicker.learnMore__';
-const PERMISSIONS_LEARN_MORE_URL = 'https://aka.ms/vscode/docs/permissions';
+const PERMISSIONS_LEARN_MORE_URL = 'https://github.com/jsjuliandis-hash/NovaIDE/blob/main/docs/permissoes.md'; // NOVA: Nova's permissions page
 const CODEX_APPROVALS_LEARN_MORE_URL = 'https://developers.openai.com/codex/concepts/sandboxing#how-you-control-it';
 
 export { isWellKnownAutoApproveSchema };

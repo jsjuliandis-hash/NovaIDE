@@ -40,23 +40,6 @@
     ],
     "chatSessions": [
       {
-        "type": "nova-agent",
-        "name": "nova-agent",
-        "displayName": "Nova Agent",
-        "description": "%chatSessions.novaAgent.description%",
-        "icon": "$(nova-logo-nova)",
-        "welcomeTitle": "Nova Agent",
-        "welcomeMessage": "%chatSessions.novaAgent.welcomeMessage%",
-        "inputPlaceholder": "%chatSessions.novaAgent.inputPlaceholder%",
-        "order": 1,
-        "canDelegate": true,
-        "supportsAutoModel": true,
-        "capabilities": {
-          "supportsFileAttachments": true,
-          "supportsPromptAttachments": true
-        }
-      },
-      {
         "type": "nova-opencode",
         "name": "opencode",
         "displayName": "OpenCode",
@@ -140,51 +123,12 @@
           "supportsFileAttachments": true,
           "supportsPromptAttachments": true
         }
-      },
-      {
-        "type": "nova-nvidia",
-        "name": "nvidia",
-        "displayName": "NVIDIA",
-        "description": "%chatSessions.nvidia.description%",
-        "icon": "$(nova-logo-nvidia)",
-        "welcomeTitle": "NVIDIA",
-        "welcomeMessage": "%chatSessions.nvidia.welcomeMessage%",
-        "inputPlaceholder": "%chatSessions.nvidia.inputPlaceholder%",
-        "order": 10,
-        "canDelegate": true,
-        "supportsAutoModel": true,
-        "capabilities": {
-          "supportsFileAttachments": true,
-          "supportsPromptAttachments": true
-        }
-      },
-      {
-        "type": "nova-openrouter",
-        "name": "openrouter",
-        "displayName": "OpenRouter",
-        "description": "%chatSessions.openrouter.description%",
-        "icon": "$(nova-logo-openrouter)",
-        "welcomeTitle": "OpenRouter",
-        "welcomeMessage": "%chatSessions.openrouter.welcomeMessage%",
-        "inputPlaceholder": "%chatSessions.openrouter.inputPlaceholder%",
-        "order": 11,
-        "canDelegate": true,
-        "supportsAutoModel": true,
-        "capabilities": {
-          "supportsFileAttachments": true,
-          "supportsPromptAttachments": true
-        }
       }
     ],
     "commands": [
       {
         "command": "novaAgentBridge.showLog",
         "title": "%command.showLog%",
-        "category": "Nova"
-      },
-      {
-        "command": "novaAgentBridge.setApiKey",
-        "title": "%command.setApiKey%",
         "category": "Nova"
       },
       {
@@ -196,16 +140,6 @@
         "command": "novaAgentBridge.exportMetrics",
         "title": "%command.exportMetrics%",
         "category": "Nova"
-      },
-      {
-        "command": "novaAgentBridge.novaAgent.addProvider",
-        "title": "%command.novaAgent.addProvider%",
-        "category": "Nova Agent"
-      },
-      {
-        "command": "novaAgentBridge.novaAgent.removeProvider",
-        "title": "%command.novaAgent.removeProvider%",
-        "category": "Nova Agent"
       },
       {
         "command": "novaAgentBridge.novaAgent.editPersona",
@@ -416,11 +350,6 @@
           ],
           "description": "%configuration.grok.args%"
         },
-        "nova.agents.openrouter.freeModelsOnly": {
-          "type": "boolean",
-          "default": false,
-          "description": "%configuration.openrouter.freeModelsOnly%"
-        },
         "nova.agents.novaAgent.localEndpoints": {
           "type": "array",
           "items": {
@@ -431,21 +360,6 @@
             "http://127.0.0.1:1234/v1"
           ],
           "markdownDescription": "%configuration.novaAgent.localEndpoints%"
-        },
-        "nova.agents.novaAgent.defaultModel": {
-          "type": "string",
-          "default": "",
-          "description": "%configuration.novaAgent.defaultModel%"
-        },
-        "nova.agents.novaAgent.memory.enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "%configuration.novaAgent.memory%"
-        },
-        "nova.agents.novaAgent.subagents.enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "%configuration.novaAgent.subagents%"
         }
       }
     },
@@ -766,8 +680,5 @@
         }
       }
     }
-  },
-  "dependencies": {
-    "@cline/sdk": "0.2.2"
   }
 }

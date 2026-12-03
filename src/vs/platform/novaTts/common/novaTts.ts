@@ -45,7 +45,7 @@ export function novaGoogleVoiceId(name: string): string {
 
 export const NOVA_TTS_DEFAULT_VOICES: Record<NovaTtsProviderId, string> = {
 	piper: 'pt_BR-faber-medium',
-	edge: 'pt-BR-FranciscaNeural',
+	edge: 'pt-BR-ThalitaMultilingualNeural',
 	azure: 'pt-BR-FranciscaNeural',
 	google: 'pt-BR-Chirp3-HD-Aoede',
 	elevenlabs: '21m00Tcm4TlvDq8ikWAM',

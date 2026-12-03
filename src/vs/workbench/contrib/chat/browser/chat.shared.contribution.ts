@@ -229,6 +229,7 @@ import { ChatCodeBlockContextProviderService } from './codeBlockContextProviderS
 import { ExploreAgentDefaultModel } from './exploreAgentDefaultModel.js';
 import { HasByokModelsContribution } from './hasByokModelsContribution.js';
 import './novaLocalModelGroups.js'; // NOVA: local model servers become Custom Endpoint groups
+import './novaOpenRouterGroup.js'; // NOVA: the key of the OpenRouter app login becomes the "OpenRouter" group
 import { PlanAgentDefaultModel } from './planAgentDefaultModel.js';
 import './planReviewFeedback/planReviewFeedbackEditorOverlay.js';
 import { IPlanReviewFeedbackService, PlanReviewFeedbackService } from './planReviewFeedback/planReviewFeedbackService.js';
@@ -455,7 +456,7 @@ configurationRegistry.registerConfiguration({
 		},
 		'nova.tts.autoSpeak': {
 			type: 'boolean',
-			default: false,
+			default: true, // NOVA: the agent talks from the first answer (Edge, Thalita), each tab can turn it off
 			markdownDescription: nls.localize('nova.tts.autoSpeak', "Default for chat tabs where you did not choose yet: read new answers aloud automatically. Each chat tab has its own toggle in the chat input, and the answers of different tabs never talk over each other."),
 		},
 		'nova.tts.speed': {
@@ -478,8 +479,8 @@ configurationRegistry.registerConfiguration({
 		},
 		'nova.tts.edge.voice': {
 			type: 'string',
-			default: 'pt-BR-FranciscaNeural',
-			markdownDescription: nls.localize('nova.tts.edge.voice', "Edge TTS Neural voice name, for example `pt-BR-FranciscaNeural` or `pt-BR-AntonioNeural`."),
+			default: 'pt-BR-ThalitaMultilingualNeural',
+			markdownDescription: nls.localize('nova.tts.edge.voice', "Edge TTS Neural voice name, for example `pt-BR-ThalitaMultilingualNeural`, `pt-BR-FranciscaNeural` or `pt-BR-AntonioNeural`."),
 		},
 		'nova.tts.azure.voice': {
 			type: 'string',

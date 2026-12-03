@@ -9,7 +9,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Gateway, GatewayId, GATEWAYS } from './gateways';
 import { vendorIcon } from './vendors';
 import type { AgentConnection, AgentConnectionStart } from './agentConnection';
 import { AcpAuthMethod, AcpAvailableCommand, AcpConfigOption, AcpConnection, AcpContentBlock, AcpError, AcpNewSessionResult, AcpPermissionOption, AcpPromptResult, AcpRequestHandlers, AcpSessionUpdate } from './acp';
@@ -41,20 +40,8 @@ export interface AgentDefinition {
 	readonly icon: string;
 	/** Logo shown for models whose company cannot be told from their id or name. */
 	readonly defaultVendor?: string;
-	/** Set for the model gateways (NVIDIA, OpenRouter): OpenCode limited to that gateway, with its own API key. */
-	readonly gateway?: GatewayId;
 	/** What the `usage` of a prompt result means for this agent (see contextAccounting.ts); unset when not measured. */
 	readonly usageSemantics?: UsageSemantics;
-	/** How the agent runs: an external ACP process (default) or the Nova Agent inside this extension host (Cline SDK). */
-	readonly runtime?: 'acp' | 'cline';
-	/** The agent already has the Nova IDE manual in its system prompt, so the first prompt does not carry it. */
-	readonly knowsIdeManual?: boolean;
-}
-
-/** Starts an agent that runs inside this extension host (the Nova Agent) and tells when its model list changes. */
-export interface EmbeddedAgentRuntime {
-	start(handlers: AcpRequestHandlers): Promise<AgentConnectionStart>;
-	readonly onDidChangeModels: vscode.Event<void>;
 }
 
 interface SessionState {
@@ -145,11 +132,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	/** A saved summary that the next new chat of this agent starts from (set by `/nova-save` and "Resume Saved Conversation"). */
 	private queuedSummary: { readonly summary: string; readonly queuedAt: number; readonly options: ReadonlyMap<string, string>; readonly code: number; readonly title: string } | undefined;
 
-	constructor(private readonly agent: AgentDefinition, private readonly secrets: vscode.SecretStorage, private readonly log: vscode.LogOutputChannel, private readonly metrics: RecentMetrics, private readonly store: SummaryStore, private readonly embedded?: EmbeddedAgentRuntime) {
-		if (embedded) {
-			// NOVA: a provider or local model was added or removed; new chats get the new model list.
-			this.disposables.push(embedded.onDidChangeModels(() => this.refreshOptions()));
-		}
+	constructor(private readonly agent: AgentDefinition, private readonly secrets: vscode.SecretStorage, private readonly log: vscode.LogOutputChannel, private readonly metrics: RecentMetrics, private readonly store: SummaryStore) {
 		this.controller = vscode.chat.createChatSessionItemController(agent.type, async () => {
 			this.controller.items.replace([...this.sessions.values()].map(s => s.item));
 		});
@@ -276,15 +259,8 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 			const command = config.get<string>('command') || this.agent.defaultCommand;
 			const args = config.get<string[]>('args') ?? [...this.agent.defaultArgs];
 			const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-			let started: Promise<AgentConnectionStart>;
-			if (this.agent.runtime === 'cline' && this.embedded) {
-				// NOVA: the Nova Agent runs inside this extension host; no process to start.
-				this.log.info(`[${this.agent.label}] starting the embedded agent`);
-				started = this.embedded.start(this.createHandlers());
-			} else {
-				this.log.info(`[${this.agent.label}] starting ${command} ${args.join(' ')}`);
-				started = this.readAgentEnv().then(env => AcpConnection.start(command, args, cwd, env, this.createHandlers(), this.log));
-			}
+			this.log.info(`[${this.agent.label}] starting ${command} ${args.join(' ')}`);
+			const started: Promise<AgentConnectionStart> = this.readAgentEnv().then(env => AcpConnection.start(command, args, cwd, env, this.createHandlers(), this.log));
 			const connection = started.then(({ connection, authMethods, imagePrompts }) => {
 				this.authMethods = authMethods;
 				this.imagePrompts = imagePrompts;
@@ -339,23 +315,12 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		return result;
 	}
 
-	/** Forgets the options of new sessions and discovers them again (the Nova Agent's model list changed). */
-	private refreshOptions(): void {
-		this.spareSession = undefined;
-		this.configOptions = undefined;
-		if (this.connection) {
-			void this.warmUp();
-		}
-	}
-
 	private async warmUp(): Promise<void> {
 		if (this.configOptions) {
 			return;
 		}
 		try {
-			if (await this.ensureGatewayKey()) {
-				await this.ensureConfigOptions();
-			}
+			await this.ensureConfigOptions();
 		} catch (error) {
 			this.log.warn(`could not load agent options: ${error}`);
 		}
@@ -450,9 +415,6 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		let connection: AgentConnection;
 		let modelChange: string | undefined;
 		try {
-			if (!await this.ensureGatewayKey()) {
-				throw new Error(vscode.l10n.t('{0} needs an API key. Run "Nova Agents: Set API Key" to add it.', this.agent.label));
-			}
 			// NOVA: the agent process and its session outlive the request, so later messages have nothing to connect to.
 			if (!this.connection || !state.acpSessionId) {
 				stream.progress(vscode.l10n.t('Connecting to {0}…', this.agent.label));
@@ -871,7 +833,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	private async readIdeManual(): Promise<string | undefined> {
 		const config = vscode.workspace.getConfiguration('nova.agents');
 		const mode = config.get<ManualMode>('manualMode', 'compact');
-		if (!config.get<boolean>('injectIdeManual', true) || mode === 'off' || this.agent.knowsIdeManual) {
+		if (!config.get<boolean>('injectIdeManual', true) || mode === 'off') {
 			return undefined;
 		}
 		let manual: string | undefined;
@@ -1086,7 +1048,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		const methods = this.authMethods;
 		const picked = methods.length === 1 ? methods[0] : (await vscode.window.showQuickPick(
 			methods.map(method => ({ label: method.name, detail: method.description, method })),
-			{ title: vscode.l10n.t('Sign in to {0}', this.agent.label), placeHolder: vscode.l10n.t('Choose how {0} should authenticate', this.agent.label), ignoreFocusOut: true }
+			{ title: vscode.l10n.t('Sign in to {0}', this.agent.label), placeHolder: vscode.l10n.t('Choose how {0} should authenticate', this.agent.label), ignoreFocusOut: false }
 		))?.method;
 		if (!picked) {
 			return false;
@@ -1138,59 +1100,10 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		return this.agent.label;
 	}
 
-	private get gateway(): Gateway | undefined {
-		return this.agent.gateway && GATEWAYS[this.agent.gateway];
-	}
-
-	/** The environment the agent process starts with: stored API keys and, for a gateway, the OpenCode setup for it. */
+	/** The environment the agent process starts with: the API keys stored for it. */
 	private async readAgentEnv(): Promise<Record<string, string>> {
-		const env = await this.readApiKeys();
-		const gateway = this.gateway;
-		if (gateway) {
-			if (!env[gateway.envName]) {
-				throw new Error(vscode.l10n.t('{0} needs an API key.', gateway.label));
-			}
-			env.OPENCODE_CONFIG_CONTENT = JSON.stringify(await gateway.buildConfig());
-		}
-		return env;
-	}
-
-	/** True when this provider has what it needs to start; a gateway without a stored key asks for it first. */
-	async ensureGatewayKey(): Promise<boolean> {
-		const gateway = this.gateway;
-		if (!gateway || await this.secrets.get(this.secretKey(gateway.envName))) {
-			return true;
-		}
-		return this.askGatewayKey();
-	}
-
-	/** Asks for the API key of this gateway, stores it and restarts the agent so it picks the key up. */
-	async askGatewayKey(): Promise<boolean> {
-		const gateway = this.gateway;
-		if (!gateway) {
-			return false;
-		}
-		const key = await vscode.window.showInputBox({
-			title: vscode.l10n.t('{0} API Key', gateway.label),
-			prompt: vscode.l10n.t('Paste your {0} API key. It is kept in the secure storage of Nova IDE. Create one at {1}', gateway.label, gateway.keyUrl),
-			password: true,
-			ignoreFocusOut: true
-		});
-		if (!key) {
-			return false;
-		}
-		await this.secrets.store(this.secretKey(gateway.envName), key.trim());
-		this.restart();
-		return true;
-	}
-
-	private async readApiKeys(): Promise<Record<string, string>> {
 		const env: Record<string, string> = {};
-		const envNames = new Set(Object.values(API_KEY_ENV));
-		if (this.gateway) {
-			envNames.add(this.gateway.envName);
-		}
-		for (const envName of envNames) {
+		for (const envName of new Set(Object.values(API_KEY_ENV))) {
 			const value = await this.secrets.get(this.secretKey(envName));
 			if (value) {
 				env[envName] = value;

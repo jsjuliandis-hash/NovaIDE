@@ -20,10 +20,12 @@ import { CustomEndpointBYOKModelProvider } from './customEndpointProvider';
 import { CustomOAIBYOKModelProvider } from './customOAIProvider';
 import { GeminiNativeBYOKLMProvider } from './geminiNativeProvider';
 import { NovaLocalEndpointsSync } from './novaLocalEndpoints'; // NOVA
+import { NovaOpenRouterSignIn } from './novaOpenRouterSignIn'; // NOVA
 import { OllamaLMProvider } from './ollamaProvider';
 import { OAIBYOKLMProvider } from './openAIProvider';
 import { OpenRouterLMProvider } from './openRouterProvider';
 import { XAIBYOKLMProvider } from './xAIProvider';
+import { NvidiaBYOKLMProvider } from './nvidiaProvider'; // NOVA
 
 const novaBundlesKnownModels = true as boolean; // NOVA
 
@@ -48,6 +50,7 @@ export class BYOKContrib extends Disposable implements IExtensionContribution {
 		this._byokStorageService = new BYOKStorageService(extensionContext);
 		this._applyPolicy();
 		this._register(this._authService.onDidAuthenticationChange(() => this._applyPolicy()));
+		this._register(new NovaOpenRouterSignIn(this._logService)); // NOVA: "Criar conta grátis" in the model picker
 	}
 
 	private _buildProviders(): void {
@@ -64,6 +67,7 @@ export class BYOKContrib extends Disposable implements IExtensionContribution {
 		this._providers.set(XAIBYOKLMProvider.providerId, xai);
 		this._providers.set(OAIBYOKLMProvider.providerId, openai);
 		this._providers.set(OpenRouterLMProvider.providerId, instantiationService.createInstance(OpenRouterLMProvider, this._byokStorageService));
+		this._providers.set(NvidiaBYOKLMProvider.providerId, instantiationService.createInstance(NvidiaBYOKLMProvider, {}, this._byokStorageService)); // NOVA: NVIDIA (build.nvidia.com)
 		this._providers.set(AzureBYOKModelProvider.providerId, instantiationService.createInstance(AzureBYOKModelProvider, this._byokStorageService));
 		this._providers.set(CustomOAIBYOKModelProvider.providerId, instantiationService.createInstance(CustomOAIBYOKModelProvider, this._byokStorageService));
 		this._providers.set(CustomEndpointBYOKModelProvider.providerId, instantiationService.createInstance(CustomEndpointBYOKModelProvider, this._byokStorageService));

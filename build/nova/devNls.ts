@@ -122,7 +122,8 @@ async function main(): Promise<void> {
 			continue;
 		}
 		const moduleId = path.relative(srcDir, file).replace(/\\/g, '/').replace(/\.ts$/, '');
-		const moduleTranslations = { ...novaTranslations[locale]?.[moduleId], ...main.contents[moduleId] };
+		// Nova's translation wins over the pack's
+		const moduleTranslations = { ...main.contents[moduleId], ...novaTranslations[locale]?.[moduleId] };
 		for (const fn of ['localize', 'localize2'] as const) {
 			for (const call of analyzeLocalizeCalls(source, fn)) {
 				calls++;
@@ -137,9 +138,13 @@ async function main(): Promise<void> {
 				}
 				const translation = moduleTranslations?.[key];
 				const id = `${key}\u0000${english}`;
-				if (translation && translation !== english && !messages.has(id)) {
+				// ids have no module: the first module wins, except over a translation of Nova's
+				const fromNova = novaTranslations[locale]?.[moduleId]?.[key] !== undefined;
+				if (translation && translation !== english && (fromNova || !messages.has(id))) {
+					if (!messages.has(id)) {
+						translated++;
+					}
 					messages.set(id, translation);
-					translated++;
 				}
 			}
 		}

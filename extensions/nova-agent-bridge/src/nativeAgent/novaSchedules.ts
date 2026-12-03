@@ -1,36 +1,33 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE — nova-agent-bridge
- *  Scheduled tasks of the Nova Agent. Specs are `.cron.md` files in the agent's folder (the
- *  layout of Cline's cron specs). Cline's own automation runner starts sessions without the
- *  API key and server address of the model, which would mean keeping keys in Cline's files, so
- *  Nova checks the schedules itself (once a minute) and runs each task in a Cline session with
- *  the same models, keys, persona, memory and permissions as the chat. Each run writes a report
- *  and tells the user. Only one window runs a given task in a given minute.
+ *  Scheduled tasks of the Nova Agent (the native agent of the Chat). Specs are `.cron.md` files in
+ *  the agent's folder. Nova checks them once a minute and runs each due task in a new Nova Agent
+ *  tab of the Chat (`workbench.action.chat.nova.openTab`), with the same models, persona, memory,
+ *  tools and approvals as any chat: the user sees the run and approves what asks. Each run writes a
+ *  report and tells the user. Only one window runs a given task in a given minute, and a task tied
+ *  to a folder runs only in the window that has that folder open.
  *-------------------------------------------------------------------------------------------*/
 
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type { AcpNewSessionResult, AcpPromptResult, AcpRequestHandlers } from '../acp';
-import type { AgentConnection } from '../agentConnection';
-import { readNovaBrowserMcpServers } from '../agentSessions';
-import type { NovaAgentRuntime } from '../novaAgent';
-import { remotePermissions } from '../remotePermissions';
-import { cronMatches, formatScheduleSpec, minuteKey, nextRun, parseScheduleSpec, ScheduleSpec } from './cronSchedule';
-import { MODE_OPTION_ID, MODEL_OPTION_ID } from './clineConnection';
+import { cronMatches, formatScheduleSpec, minuteKey, nativeChatMode, nextRun, parseScheduleSpec, runsInThisWindow, ScheduleSpec } from './cronSchedule';
 
-const EDIT_KINDS = new Set(['read', 'search', 'edit']);
+/** What `workbench.action.chat.nova.openTab` returns. */
+interface OpenTabResult {
+	readonly opened: boolean;
+	readonly error?: string;
+	readonly problems?: readonly string[];
+	readonly response?: { readonly text: string; readonly canceled: boolean; readonly error?: string };
+}
 
 export class NovaSchedules implements vscode.Disposable {
 
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private started = false;
-	private connection: Promise<AgentConnection> | undefined;
 	private readonly running = new Set<string>();
-	/** Mode of each running task's session, for the approvals. */
-	private readonly sessionModes = new Map<string, { mode: string; title: string }>();
 
-	constructor(private readonly runtime: NovaAgentRuntime, private readonly log: vscode.LogOutputChannel) { }
+	constructor(private readonly dataDir: string, private readonly log: vscode.LogOutputChannel) { }
 
 	static folder(dataDir: string): string {
 		return path.join(dataDir, 'schedules');
@@ -45,7 +42,7 @@ export class NovaSchedules implements vscode.Disposable {
 	}
 
 	private get folder(): string {
-		return NovaSchedules.folder(this.runtime.dataDir);
+		return NovaSchedules.folder(this.dataDir);
 	}
 
 	dispose(): void {
@@ -53,7 +50,6 @@ export class NovaSchedules implements vscode.Disposable {
 			clearTimeout(this.timer);
 			clearInterval(this.timer);
 		}
-		void this.connection?.then(c => c.dispose(), () => undefined);
 	}
 
 	specs(): ScheduleSpec[] {
@@ -88,10 +84,15 @@ export class NovaSchedules implements vscode.Disposable {
 		this.log.info(`[Nova Agent] schedules: watching ${this.specs().length} tasks`);
 	}
 
+	private openFolders(): string[] {
+		return (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file').map(f => f.uri.fsPath);
+	}
+
 	private async tick(): Promise<void> {
 		const now = new Date();
+		const folders = this.openFolders();
 		for (const spec of this.specs()) {
-			if (spec.enabled && !spec.error && cronMatches(spec.schedule, now) && this.claim(spec, now)) {
+			if (spec.enabled && !spec.error && cronMatches(spec.schedule, now) && runsInThisWindow(spec.workspace, folders) && this.claim(spec, now)) {
 				void this.run(spec);
 			}
 		}
@@ -109,49 +110,47 @@ export class NovaSchedules implements vscode.Disposable {
 		}
 	}
 
-	/** Runs one task in a new Cline session and writes its report. */
+	/** Runs one task in a new Nova Agent tab and writes its report. */
 	async run(spec: ScheduleSpec): Promise<void> {
 		if (this.running.has(spec.id)) {
 			return;
 		}
 		this.running.add(spec.id);
 		const startedAt = new Date();
-		const workspace = spec.workspace || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+		const mode = nativeChatMode(spec.mode);
+		const workspace = spec.workspace || this.openFolders()[0];
 		let text = '';
-		let result: AcpPromptResult | undefined;
 		let failure: string | undefined;
-		this.log.info(`[Nova Agent] scheduled task "${spec.title}" started (${spec.mode}, ${workspace ?? 'no folder'})`);
+		let outcome = '—';
+		this.log.info(`[Nova Agent] scheduled task "${spec.title}" started (${mode}, ${workspace ?? 'no folder'})`);
 		try {
-			if (!workspace) {
-				throw new Error(vscode.l10n.t('The task has no workspace folder and no folder is open.'));
+			if (!runsInThisWindow(spec.workspace, this.openFolders())) {
+				throw new Error(vscode.l10n.t('Open the folder {0} in Nova IDE to run this task.', spec.workspace ?? '—'));
 			}
-			const connection = await this.getConnection();
-			const session = await connection.request<AcpNewSessionResult>('session/new', { cwd: workspace, mcpServers: readNovaBrowserMcpServers() });
-			this.sessionModes.set(session.sessionId, { mode: spec.mode, title: spec.title });
-			await connection.request('session/set_config_option', { sessionId: session.sessionId, configId: MODE_OPTION_ID, value: spec.mode });
-			if (spec.model) {
-				await connection.request('session/set_config_option', { sessionId: session.sessionId, configId: MODEL_OPTION_ID, value: spec.model });
-			}
-			const listener = connection.onDidUpdate(({ sessionId, update }) => {
-				if (sessionId === session.sessionId && update.sessionUpdate === 'agent_message_chunk' && update.content?.text) {
-					text += update.content.text;
-				} else if (sessionId === session.sessionId && update.sessionUpdate === 'tool_call' && update.title) {
-					text += `\n\n> ${update.kind ?? 'tool'}: ${update.title}\n\n`;
-				}
+			const result = await vscode.commands.executeCommand<OpenTabResult>('workbench.action.chat.nova.openTab', {
+				mode,
+				model: spec.model,
+				prompt: `${vscode.l10n.t('Scheduled task "{0}":', spec.title)}\n\n${spec.prompt}`,
+				waitForResponse: true
 			});
-			try {
-				result = await connection.request<AcpPromptResult>('session/prompt', { sessionId: session.sessionId, prompt: [{ type: 'text', text: spec.prompt }] });
-			} finally {
-				listener.dispose();
-				this.sessionModes.delete(session.sessionId);
+			if (!result?.opened) {
+				throw new Error(result?.error ?? vscode.l10n.t('The Chat could not open a tab.'));
 			}
+			for (const problem of result.problems ?? []) {
+				this.log.warn(`[Nova Agent] scheduled task "${spec.title}": ${problem}`);
+			}
+			text = result.response?.text ?? '';
+			if (result.response?.error) {
+				failure = result.response.error;
+			}
+			outcome = result.response?.canceled ? vscode.l10n.t('cancelled') : vscode.l10n.t('finished');
 		} catch (error) {
 			failure = error instanceof Error ? error.message : String(error);
 		} finally {
 			this.running.delete(spec.id);
 		}
-		const report = this.writeReport(spec, startedAt, workspace, text, result, failure);
-		this.log.info(`[Nova Agent] scheduled task "${spec.title}" ${failure ? `failed: ${failure}` : `finished (${result?.stopReason})`}`);
+		const report = this.writeReport(spec, mode, startedAt, workspace, text, outcome, failure);
+		this.log.info(`[Nova Agent] scheduled task "${spec.title}" ${failure ? `failed: ${failure}` : outcome}`);
 		const open = vscode.l10n.t('Open Report');
 		const message = failure
 			? vscode.l10n.t('Scheduled task "{0}" failed: {1}', spec.title, failure)
@@ -164,7 +163,7 @@ export class NovaSchedules implements vscode.Disposable {
 		});
 	}
 
-	private writeReport(spec: ScheduleSpec, startedAt: Date, workspace: string | undefined, text: string, result: AcpPromptResult | undefined, failure: string | undefined): string | undefined {
+	private writeReport(spec: ScheduleSpec, mode: string, startedAt: Date, workspace: string | undefined, text: string, outcome: string, failure: string | undefined): string | undefined {
 		try {
 			const folder = path.join(this.folder, 'reports');
 			fs.mkdirSync(folder, { recursive: true });
@@ -175,9 +174,8 @@ export class NovaSchedules implements vscode.Disposable {
 				`- ${vscode.l10n.t('Started')}: ${startedAt.toLocaleString(vscode.env.language)}`,
 				`- ${vscode.l10n.t('Finished')}: ${new Date().toLocaleString(vscode.env.language)}`,
 				`- ${vscode.l10n.t('Folder')}: ${workspace ?? '—'}`,
-				`- ${vscode.l10n.t('Mode')}: ${spec.mode}`,
-				`- ${vscode.l10n.t('Result')}: ${failure ? `${vscode.l10n.t('failed')}: ${failure}` : result?.stopReason ?? '—'}`,
-				result?.usage ? `- Tokens: ${result.usage.inputTokens ?? 0} in, ${result.usage.outputTokens ?? 0} out` : '',
+				`- ${vscode.l10n.t('Mode')}: ${mode}`,
+				`- ${vscode.l10n.t('Result')}: ${failure ? `${vscode.l10n.t('failed')}: ${failure}` : outcome}`,
 				'',
 				'## Pedido',
 				'',
@@ -196,37 +194,6 @@ export class NovaSchedules implements vscode.Disposable {
 		}
 	}
 
-	private getConnection(): Promise<AgentConnection> {
-		if (!this.connection) {
-			const pending = this.runtime.start(this.handlers()).then(start => start.connection);
-			this.connection = pending;
-			pending.catch(() => {
-				if (this.connection === pending) {
-					this.connection = undefined;
-				}
-			});
-		}
-		return this.connection;
-	}
-
-	/** Approvals of unattended runs: reading always, editing in the "accept edits" mode, anything else asks the user (commands always do). */
-	private handlers(): AcpRequestHandlers {
-		return {
-			requestPermission: async ({ sessionId, toolCall, options }) => {
-				const task = this.sessionModes.get(sessionId);
-				const allow = options.find(o => o.kind === 'allow_once');
-				if (allow && toolCall.kind && (toolCall.kind === 'read' || toolCall.kind === 'search' || (task?.mode === 'acceptEdits' && EDIT_KINDS.has(toolCall.kind)))) {
-					return { outcome: { outcome: 'selected', optionId: allow.optionId } };
-				}
-				const target = toolCall.locations?.[0]?.path;
-				const optionId = await remotePermissions.ask(vscode.l10n.t('Nova Agent (scheduled task "{0}")', task?.title ?? ''), toolCall.title ?? toolCall.kind ?? '', target ? vscode.workspace.asRelativePath(target) : undefined, options);
-				return optionId !== undefined ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } };
-			},
-			readTextFile: async () => { throw new Error('not used by the Nova Agent'); },
-			writeTextFile: async () => { throw new Error('not used by the Nova Agent'); }
-		};
-	}
-
 	// --- the "Scheduled Tasks" command ---------------------------------------------------------
 
 	async manage(): Promise<void> {
@@ -238,14 +205,14 @@ export class NovaSchedules implements vscode.Disposable {
 			const next = spec.enabled && !spec.error ? nextRun(spec.schedule, now) : undefined;
 			return {
 				label: `${spec.enabled ? '$(clock)' : '$(circle-slash)'} ${spec.title}`,
-				description: spec.error ? vscode.l10n.t('error: {0}', spec.error) : `${spec.schedule} · ${spec.mode}`,
+				description: spec.error ? vscode.l10n.t('error: {0}', spec.error) : `${spec.schedule} · ${nativeChatMode(spec.mode)}`,
 				detail: next ? vscode.l10n.t('Next run: {0}', next.toLocaleString(vscode.env.language)) : spec.enabled ? undefined : vscode.l10n.t('Disabled'),
 				action: 'spec',
 				spec
 			};
 		});
 		items.push({ label: `$(add) ${vscode.l10n.t('New Scheduled Task…')}`, action: 'new' }, { label: `$(folder-opened) ${vscode.l10n.t('Open Tasks Folder')}`, action: 'folder' });
-		const picked = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Nova Agent: Scheduled Tasks'), placeHolder: vscode.l10n.t('Tasks run while Nova IDE is open; each run writes a report.') });
+		const picked = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Nova Agent: Scheduled Tasks'), placeHolder: vscode.l10n.t('Tasks run in a new Nova Agent tab while Nova IDE is open; each run writes a report.') });
 		if (!picked) {
 			return;
 		}
@@ -269,7 +236,6 @@ export class NovaSchedules implements vscode.Disposable {
 		const file = path.join(this.folder, `${spec.id}.cron.md`);
 		if (choice === runNow) {
 			void this.run(spec);
-			void vscode.window.setStatusBarMessage(vscode.l10n.t('Running "{0}"…', spec.title), 5000);
 		} else if (choice === edit) {
 			await vscode.window.showTextDocument(vscode.Uri.file(file));
 		} else if (choice === toggle) {
@@ -321,8 +287,7 @@ export class NovaSchedules implements vscode.Disposable {
 		}
 		const modes = [
 			{ label: vscode.l10n.t('Plan (read only)'), mode: 'plan' },
-			{ label: vscode.l10n.t('Agent (accept edits; commands still ask)'), mode: 'acceptEdits' },
-			{ label: vscode.l10n.t('Agent (asks before editing)'), mode: 'default' }
+			{ label: vscode.l10n.t('Agent (edits files; terminal commands still ask)'), mode: 'acceptEdits' }
 		];
 		const mode = await vscode.window.showQuickPick(modes, { title: vscode.l10n.t('New Scheduled Task (4/4)'), placeHolder: vscode.l10n.t('What may it do without asking?') });
 		if (!mode) {
@@ -334,7 +299,8 @@ export class NovaSchedules implements vscode.Disposable {
 		for (let n = 2; fs.existsSync(file); n++) {
 			file = path.join(this.folder, `${id}-${n}.cron.md`);
 		}
-		fs.writeFileSync(file, formatScheduleSpec({ title, schedule, prompt, workspace: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, model: undefined, mode: mode.mode, enabled: true }), 'utf8');
+		fs.writeFileSync(file, formatScheduleSpec({ title, schedule, prompt, workspace: this.openFolders()[0], model: undefined, mode: mode.mode, enabled: true }), 'utf8');
+		await this.ensureStarted();
 		const next = nextRun(schedule, new Date());
 		void vscode.window.showInformationMessage(vscode.l10n.t('Scheduled task "{0}" created. Next run: {1}.', title, next ? next.toLocaleString(vscode.env.language) : '—'));
 	}

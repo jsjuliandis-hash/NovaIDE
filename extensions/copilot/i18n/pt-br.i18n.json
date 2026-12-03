@@ -55,7 +55,8 @@
 			"copilot.terminal.description": "Perguntas sobre comandos",
 			"copilot.terminal.explain.description": "Explicar algo no terminal",
 			"copilot.terminalPanel.description": "Perguntar como fazer algo no terminal",
-			"nova.openRouter.freeOnly": "Listar só os modelos gratuitos do OpenRouter (ids terminados em `:free` ou com preço zero) no seletor de modelos. Desligue para ver também os pagos, que usam o crédito da sua conta OpenRouter."
+			"nova.openRouter.freeOnly": "Listar só os modelos gratuitos do OpenRouter (ids terminados em `:free` ou com preço zero) no seletor de modelos. Desligue para ver também os pagos, que usam o crédito da sua conta OpenRouter.",
+			"nova.command.openRouterSignIn": "Conectar o OpenRouter (Criar Conta Grátis)"
 		},
 		"bundle": {
 			"Nova Agent has been working on this problem for a while. It can continue to iterate, or you can send a new message to refine your prompt. [Configure max requests]({0})./Link to workbench settings for chat.maxRequests, which controls the maximum number of requests Copilot will make before stopping. This is used in the tool calling loop to determine when to stop iterating on a problem.": "O Nova Agent está trabalhando neste problema há um bom tempo. Ele pode continuar, ou você pode mandar uma nova mensagem para ajustar o pedido. [Configurar o limite de pedidos]({0}).",
@@ -65,7 +66,25 @@
 			"Fix using Nova Agent": "Corrigir com o Nova Agent",
 			"Explain using Nova Agent": "Explicar com o Nova Agent",
 			"Nova Agent did not provide a response. Please try again.": "O Nova Agent não deu resposta. Tente de novo.",
-			"Nova Agent will resume setting up the workspace by creating the necessary files.": "O Nova Agent vai continuar a configuração do workspace criando os arquivos necessários."
+			"Nova Agent will resume setting up the workspace by creating the necessary files.": "O Nova Agent vai continuar a configuração do workspace criando os arquivos necessários.",
+			"Ready!": "Pronto!",
+			"Nova IDE received your OpenRouter key. You can close this tab and go back to Nova IDE.": "A Nova IDE recebeu a sua chave do OpenRouter. Pode fechar esta aba e voltar para a Nova IDE.",
+			"Login cancelled": "Login cancelado",
+			"No key was created. You can close this tab.": "Nenhuma chave foi criada. Pode fechar esta aba.",
+			"Waiting for the OpenRouter login in the browser...": "Aguardando o login no OpenRouter, no navegador...",
+			"OpenRouter connected. The free models are now in the model picker.": "OpenRouter conectado. Os modelos grátis já estão no seletor de modelos.",
+			"Could not connect OpenRouter: {0}": "Não foi possível conectar o OpenRouter: {0}",
+			"not answering now": "sem resposta agora",
+			"now: {0}": "agora: {0}",
+			"free models, automatic": "modelos grátis, automático",
+			"The OpenRouter login took too long. Click \"Create Free Account\" to try again.": "O login no OpenRouter demorou demais. Clique em \"Criar conta grátis\" para tentar de novo.",
+			"Nova IDE sends each request to one of the free OpenRouter models that is answering now, and switches to another when one fails or takes too long to start answering.": "A Nova IDE manda cada pedido para um dos modelos grátis do OpenRouter que está respondendo agora, e troca por outro quando um falha ou demora para começar a responder.",
+			"Set aside by Nova IDE for a few minutes: {0}": "Deixado de lado pela Nova IDE por alguns minutos: {0}",
+			"The provider of **{0}** refused the request because of its usage limit. Try again in a moment, or pick another model.": "O provedor do modelo **{0}** recusou o pedido por causa do limite de uso. Tente de novo em instantes ou escolha outro modelo.",
+			"Provider: {0}": "Provedor: {0}",
+			"**{0}** is busy right now: its provider limits how much the free models can be used at the same time. Switch to **Nova IDE**, which moves to another free model by itself when one is busy, or try again in a moment.": "O modelo **{0}** está congestionado agora: o provedor limita o uso simultâneo dos modelos grátis. Mude para o **Nova IDE**, que troca sozinho de modelo grátis quando um está congestionado, ou tente de novo em instantes.",
+			"Switch to Nova IDE": "Mudar para o Nova IDE",
+			"Try Again": "Tentar Novamente"
 		}
 	}
 }

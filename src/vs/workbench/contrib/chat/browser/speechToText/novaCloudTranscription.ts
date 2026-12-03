@@ -299,7 +299,7 @@ export class NovaCloudTranscriptionService implements INovaCloudTranscriptionSer
 			};
 			pick.title = localize('nova.dictation.pickTitle', "Dictation: How Should Your Voice Be Transcribed?");
 			pick.placeholder = localize('nova.dictation.pickPlaceholder', "Pick a provider below, or paste your API key here. Your audio is sent to the provider, only while you dictate.");
-			pick.ignoreFocusOut = true;
+			pick.ignoreFocusOut = false; // NOVA: a click outside closes the list
 			pick.matchOnDescription = false;
 			pick.items = items.map(item => ({ ...item, alwaysShow: true }));
 			const active = pick.items.find(item => item.id === current);

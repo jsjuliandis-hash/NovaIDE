@@ -218,9 +218,17 @@ export type ChatResponse = FetchResponse<string>;
 
 export type ChatResponses = FetchResponse<string[]>;
 
+/** NOVA: `capiError.code` of a model provider's rate limit; its `capiError.message` is shown as is (see novaRateLimit.ts). */
+export const NOVA_RATE_LIMITED_CODE = 'nova_rate_limited';
+/** NOVA: `reasonDetail` of a busy free model: the chat offers to switch to the "Nova IDE" router. */
+export const NOVA_SWITCH_TO_ROUTER = 'novaSwitchToRouter';
+
 function getRateLimitMessage(fetchResult: ChatFetchError, copilotPlan: string | undefined): string {
 	if (fetchResult.type !== ChatFetchResponseType.RateLimited) {
 		throw new Error('Expected RateLimited error');
+	}
+	if (fetchResult.capiError?.code === NOVA_RATE_LIMITED_CODE && fetchResult.capiError.message) { // NOVA
+		return fetchResult.capiError.message;
 	}
 	const retryAfterString = fetchResult.retryAfter ? secondsToHumanReadableTime(fetchResult.retryAfter) : 'a moment';
 	if (fetchResult.capiError?.code?.startsWith('agent_mode_limit_exceeded')) { // Rate limited in agent mode

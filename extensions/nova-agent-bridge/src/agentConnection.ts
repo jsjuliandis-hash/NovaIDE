@@ -1,9 +1,8 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE — nova-agent-bridge
- *  What the chat sessions need from a running agent, whatever runs it: an external CLI that
- *  speaks the Agent Client Protocol (AcpConnection) or the Nova Agent inside this extension
- *  host (ClineConnection). Both speak ACP methods and updates, so agentSessions.ts drives them
- *  the same way. No vscode value import, so the unit tests can run it under plain Node.
+ *  What the chat sessions need from a running agent: an external CLI that speaks the Agent Client
+ *  Protocol (AcpConnection). The Nova Agent itself is the native agent of the Chat (extensions/copilot),
+ *  not a session of this bridge. No vscode value import, so the unit tests can run it under plain Node.
  *-------------------------------------------------------------------------------------------*/
 
 import type { AcpAuthMethod, AcpSessionUpdate } from './acp';

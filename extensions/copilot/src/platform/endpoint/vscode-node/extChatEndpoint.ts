@@ -29,6 +29,7 @@ import { decodeStatefulMarker, encodeStatefulMarker, rawPartAsStatefulMarker } f
 import { rawPartAsThinkingEnvelope } from '../common/thinkingDataContainer';
 import { thinkingOriginToMetadata } from '../../thinking/common/thinking';
 import { ExtensionContributedChatTokenizer } from './extChatTokenizer';
+import { novaRateLimitedResponse } from './novaRateLimit';
 
 /**
  * Internal model options transported across VS Code's extension-contributed language model boundary.
@@ -275,6 +276,13 @@ export class ExtensionContributedChatEndpoint implements IChatEndpoint {
 						}
 					}
 				} else if (chunk instanceof vscode.LanguageModelThinkingPart) {
+					// NOVA: the provider's "reasoning done" marker (empty part, `vscode_reasoning_done`) can arrive
+					// after the first text chunk. Passed on as thinking, it reopened the thinking box and pulled the
+					// first words of the answer into it. The chat closes the thinking itself when text arrives.
+					const novaThinkingText = Array.isArray(chunk.value) ? chunk.value.join('') : chunk.value;
+					if (!novaThinkingText && chunk.metadata?.vscode_reasoning_done) {
+						continue;
+					}
 					if (streamRecorder.callback) {
 						await streamRecorder.callback(text, 0, {
 							text: '',
@@ -306,9 +314,14 @@ export class ExtensionContributedChatEndpoint implements IChatEndpoint {
 				};
 			}
 		} catch (e) {
+			// NOVA: a provider's rate limit is a short notice, not a failure with the raw JSON
+			const rateLimited = novaRateLimitedResponse(e, this.languageModel, ourRequestId);
+			if (rateLimited) {
+				return rateLimited;
+			}
 			return {
 				type: ChatFetchResponseType.Failed,
-				reason: toErrorMessage(e, true),
+				reason: toErrorMessage(e, false), // NOVA: no stack trace in the chat
 				requestId: generateUuid(),
 				serverRequestId: undefined
 			};

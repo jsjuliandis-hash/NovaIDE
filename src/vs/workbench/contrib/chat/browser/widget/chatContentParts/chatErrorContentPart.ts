@@ -5,9 +5,10 @@
 
 import * as dom from '../../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { disposableTimeout } from '../../../../../../base/common/async.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
 import { IMarkdownString } from '../../../../../../base/common/htmlContent.js';
-import { Disposable } from '../../../../../../base/common/lifecycle.js';
+import { Disposable, MutableDisposable } from '../../../../../../base/common/lifecycle.js';
 import { IMarkdownRenderer } from '../../../../../../platform/markdown/browser/markdownRenderer.js';
 import { ChatErrorLevel } from '../../../common/chatService/chatService.js';
 import { IChatRendererContent } from '../../../common/model/chatViewModel.js';
@@ -46,6 +47,13 @@ export class ChatErrorWidget extends Disposable {
 
 		this.domNode = $('.chat-notification-widget');
 		this.domNode.tabIndex = 0;
+		// NOVA: a mouse click must not focus the notice. Focusing it made the browser scroll a notice taller
+		// than the chat to its top, so the chat jumped. Tab still reaches it; the click focuses the chat list.
+		const restoreTabIndex = this._register(new MutableDisposable());
+		this._register(dom.addDisposableListener(this.domNode, dom.EventType.MOUSE_DOWN, () => {
+			this.domNode.removeAttribute('tabindex');
+			restoreTabIndex.value = disposableTimeout(() => this.domNode.tabIndex = 0);
+		}));
 		let icon;
 		let iconClass;
 		switch (kind) {

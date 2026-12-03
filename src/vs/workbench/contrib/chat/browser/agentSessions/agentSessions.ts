@@ -56,7 +56,7 @@ export function getAgentSessionProvider(sessionResource: URI | string): AgentSes
 export function getAgentSessionProviderName(provider: AgentSessionTarget): string {
 	switch (provider) {
 		case AgentSessionProviders.Local:
-			return localize('chat.session.providerLabel.local', "Local");
+			return localize('nova.session.providerLabel.local', "Nova Agent"); // NOVA: the local session is the built-in Nova Agent
 		case AgentSessionProviders.Background:
 			return localize('chat.session.providerLabel.background', "Copilot CLI");
 		case AgentSessionProviders.Cloud:
@@ -78,7 +78,7 @@ export function getAgentSessionProviderName(provider: AgentSessionTarget): strin
 export function getAgentSessionProviderIcon(provider: AgentSessionTarget): ThemeIcon {
 	switch (provider) {
 		case AgentSessionProviders.Local:
-			return Codicon.vm;
+			return ThemeIcon.fromId('nova-logo-nova'); // NOVA: the Nova Agent logo (font of nova-agent-bridge)
 		case AgentSessionProviders.Background:
 			return Codicon.copilot;
 		case AgentSessionProviders.Cloud:

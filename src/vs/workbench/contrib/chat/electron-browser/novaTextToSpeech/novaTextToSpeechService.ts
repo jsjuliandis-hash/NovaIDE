@@ -653,7 +653,7 @@ export class NovaTextToSpeechService extends Disposable implements INovaTextToSp
 		const picked = await this._quickInputService.pick(items, {
 			title: localize('nova.tts.pickTitle', "Voice: Who Should Read Aloud?"),
 			placeHolder: localize('nova.tts.pickPlaceholder', "Piper works on this computer. Cloud voices send the text to the provider."),
-			ignoreFocusLost: true,
+			ignoreFocusLost: false, // NOVA: a click outside closes the list
 		});
 		if (!picked) {
 			return false;
@@ -685,7 +685,7 @@ export class NovaTextToSpeechService extends Disposable implements INovaTextToSp
 		const male = localize('nova.tts.voiceMale', "male");
 		const voice = await this._quickInputService.pick(voices.map(v => ({ id: v.name, label: v.name.replace(/^[a-z]{2}-[A-Z]{2}-/, '').replace(/Neural$/, ''), description: v.name === currentVoice ? localize('nova.tts.current', "current") : undefined, detail: v.female ? female : male })), {
 			title: localize('nova.tts.edgeVoiceTitle', "Edge TTS Neural Voice"),
-			ignoreFocusLost: true,
+			ignoreFocusLost: false, // NOVA: a click outside closes the list
 		});
 		if (!voice) {
 			return false;
@@ -700,7 +700,7 @@ export class NovaTextToSpeechService extends Disposable implements INovaTextToSp
 		const currentVoice = this._voice('piper');
 		const voice = await this._quickInputService.pick(NOVA_PIPER_VOICES.map(id => ({ id, label: id.replace('pt_BR-', '').replace('-medium', ''), description: id === currentVoice ? localize('nova.tts.current', "current") : undefined })), {
 			title: localize('nova.tts.voiceTitle', "Piper Voice"),
-			ignoreFocusLost: true,
+			ignoreFocusLost: false, // NOVA: a click outside closes the list
 		});
 		if (!voice) {
 			return false;
@@ -785,7 +785,7 @@ export class NovaTextToSpeechService extends Disposable implements INovaTextToSp
 				const male = localize('nova.tts.voiceMale', "male");
 				const voice = await this._quickInputService.pick(NOVA_GOOGLE_VOICES.map(v => ({ id: novaGoogleVoiceId(v.name), label: v.name, description: novaGoogleVoiceId(v.name) === currentVoice ? localize('nova.tts.current', "current") : undefined, detail: v.female ? female : male })), {
 					title: localize('nova.tts.googleVoiceTitle', "Google Voice (Chirp 3 HD)"),
-					ignoreFocusLost: true,
+					ignoreFocusLost: false, // NOVA: a click outside closes the list
 				});
 				if (voice) {
 					await this._configurationService.updateValue(novaTtsVoiceSettingId('google'), voice.id, ConfigurationTarget.USER);

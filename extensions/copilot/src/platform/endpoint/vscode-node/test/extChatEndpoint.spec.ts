@@ -65,6 +65,72 @@ describe('ExtensionContributedChatEndpoint', () => {
 		expect(capturedOptions.map(options => options.modelOptions?._enableThinking)).toEqual([true, false, undefined]);
 	});
 
+	// NOVA: NVIDIA nemotron sent the empty "reasoning done" part after the first text chunk; passed on as
+	// thinking, it reopened the thinking box and the first words of the answer ended up inside it.
+	it('does not pass the provider reasoning-done marker on as thinking', async () => {
+		const languageModel = createLanguageModel(() => { });
+		vi.mocked(languageModel.sendRequest).mockImplementation(async () => ({
+			stream: (async function* () {
+				yield new vscode.LanguageModelThinkingPart('The user said hi.', 'r1');
+				yield new vscode.LanguageModelTextPart('O');
+				yield new vscode.LanguageModelThinkingPart('', '', { vscode_reasoning_done: true });
+				yield new vscode.LanguageModelTextPart('i! Como posso ajudar hoje?');
+			})(),
+		}) as unknown as vscode.LanguageModelChatResponse);
+		const endpoint = new ExtensionContributedChatEndpoint(
+			languageModel,
+			createInstantiationService(),
+			new NoopOTelService(resolveOTelConfig({ env: {}, extensionVersion: '1.0.0', sessionId: 'test' })),
+		);
+		const deltas: string[] = [];
+
+		await endpoint.makeChatRequest2({
+			debugName: 'test',
+			messages: [{
+				role: Raw.ChatRole.User,
+				content: [{ type: Raw.ChatCompletionContentPartKind.Text, text: 'oi' }]
+			}],
+			finishedCb: async (_text, _index, delta) => {
+				deltas.push(delta.thinking ? `thinking:${delta.thinking.text}` : `text:${delta.text}`);
+				return undefined;
+			},
+			location: ChatLocation.Agent,
+			requestOptions: {},
+		}, new vscode.CancellationTokenSource().token);
+
+		expect(deltas).toEqual(['thinking:The user said hi.', 'text:O', 'text:i! Como posso ajudar hoje?']);
+	});
+
+	// NOVA: a busy free OpenRouter model showed the provider's raw JSON and a stack trace in the chat.
+	it('turns a provider rate limit into a short notice', async () => {
+		const languageModel = createLanguageModel(() => { });
+		Object.assign(languageModel, { id: 'baidu/ernie-5.5-flash-preview:free', name: 'Baidu: ERNIE-5.5-Flash-Preview (free)' });
+		vi.mocked(languageModel.sendRequest).mockImplementation(async () => {
+			const error = new Error('Rate limit exceeded\n\n{"message":"Provider returned error","code":429,"metadata":{"raw":"baidu/ernie-5.5-flash-preview:free is temporarily rate-limited upstream.","provider_name":"Baidu"}}');
+			error.name = 'ChatRateLimited';
+			throw error;
+		});
+		const endpoint = new ExtensionContributedChatEndpoint(
+			languageModel,
+			createInstantiationService(),
+			new NoopOTelService(resolveOTelConfig({ env: {}, extensionVersion: '1.0.0', sessionId: 'test' })),
+		);
+
+		const result = await endpoint.makeChatRequest2({
+			debugName: 'test',
+			messages: [{ role: Raw.ChatRole.User, content: [{ type: Raw.ChatCompletionContentPartKind.Text, text: 'oi' }] }],
+			finishedCb: undefined,
+			location: ChatLocation.Agent,
+			requestOptions: {},
+		}, new vscode.CancellationTokenSource().token);
+
+		expect(result.type === ChatFetchResponseType.RateLimited && { detail: result.reasonDetail, ...result.capiError }).toEqual({
+			detail: 'novaSwitchToRouter',
+			code: 'nova_rate_limited',
+			message: '**Baidu: ERNIE-5.5-Flash-Preview (free)** is busy right now: its provider limits how much the free models can be used at the same time. Switch to **Nova IDE**, which moves to another free model by itself when one is busy, or try again in a moment.\n\nProvider: baidu/ernie-5.5-flash-preview:free is temporarily rate-limited upstream.',
+		});
+	});
+
 	it('only forwards telemetry turn for base-10 non-negative integer request properties', async () => {
 		const capturedOptions: vscode.LanguageModelChatRequestOptions[] = [];
 		const languageModel = createLanguageModel(options => capturedOptions.push(options));

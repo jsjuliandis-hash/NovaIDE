@@ -564,7 +564,7 @@ class IntentDetectionPrompt extends PromptElement<IntentDetectionPromptProps> {
 			<>
 				<meta value={fileMetadata} />
 				<SystemMessage>
-					When asked for your name, you must respond with "GitHub Copilot".<br />
+					When asked for your name, you must respond with "Nova IDE".<br />{/* NOVA: the assistant is Nova IDE */}
 					Follow the user's requirements carefully & to the letter.<br />
 				</SystemMessage>
 				<UserMessage>

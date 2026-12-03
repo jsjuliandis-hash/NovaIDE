@@ -156,7 +156,8 @@ export async function resolveNLSConfiguration({ userLocale, osLocale, userDataPa
 			const moduleTranslations = nlsPackdata.contents[moduleId];
 			const novaModuleTranslations = novaTranslations[resolvedLanguage]?.[moduleId]; // NOVA: strings Nova added to the core
 			for (const nlsKey of nlsKeys) {
-				nlsResult.push(moduleTranslations?.[nlsKey] || novaModuleTranslations?.[nlsKey] || nlsDefaultMessages[nlsIndex]);
+				// NOVA: Nova's translation wins over the pack's
+				nlsResult.push(novaModuleTranslations?.[nlsKey] || moduleTranslations?.[nlsKey] || nlsDefaultMessages[nlsIndex]);
 				nlsIndex++;
 			}
 		}

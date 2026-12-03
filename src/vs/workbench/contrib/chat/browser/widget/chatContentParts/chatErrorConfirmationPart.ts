@@ -68,6 +68,12 @@ export class ChatErrorConfirmationContentPart extends Disposable implements ICha
 						options.confirmation = buttonData.label;
 					}
 					const widget = chatWidgetService.getWidgetBySessionResource(element.sessionResource);
+					// NOVA: a button can switch the chat's model before sending (e.g. "Switch to Nova IDE", the router of the free models)
+					const novaSwitchModel = (buttonData.data as { novaSwitchModel?: { vendor: string; id: string } } | undefined)?.novaSwitchModel;
+					const novaModel = novaSwitchModel && widget?.input.availableLanguageModels.find(model => model.metadata.vendor === novaSwitchModel.vendor && model.metadata.id === novaSwitchModel.id);
+					if (widget && novaModel) {
+						widget.input.switchModelByIdentifier(novaModel.identifier, true, true);
+					}
 					Object.assign(options, widget?.getSelectedModelRequestOptions());
 					Object.assign(options, widget?.getModeRequestOptions());
 					this.chatAccessibilityService.acceptRequest(element.sessionResource);

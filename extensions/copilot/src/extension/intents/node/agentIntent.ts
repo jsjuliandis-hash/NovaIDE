@@ -8,7 +8,7 @@ import { Raw, RenderPromptResult } from '@vscode/prompt-tsx';
 import { BudgetExceededError } from '@vscode/prompt-tsx/dist/base/materialized';
 import type * as vscode from 'vscode';
 import { IChatSessionService } from '../../../platform/chat/common/chatSessionService';
-import { ChatFetchResponseType, ChatLocation, ChatResponse } from '../../../platform/chat/common/commonTypes';
+import { ChatFetchResponseType, ChatLocation, ChatResponse, NOVA_SWITCH_TO_ROUTER } from '../../../platform/chat/common/commonTypes';
 import { getTextPart } from '../../../platform/chat/common/globalStringUtils';
 import { ISessionTranscriptService } from '../../../platform/chat/common/sessionTranscriptService';
 import { ConfigKey, IConfigurationService } from '../../../platform/configuration/common/configurationService';
@@ -1074,6 +1074,14 @@ export class AgentIntentInvocation extends EditCodeIntentInvocation implements I
 	}
 
 	modifyErrorDetails(errorDetails: vscode.ChatErrorDetails, response: ChatResponse): vscode.ChatErrorDetails {
+		// NOVA: a busy free model offers the "Nova IDE" router (OpenRouter's model `nova`) instead of trying it again
+		if (response.type === ChatFetchResponseType.RateLimited && response.reasonDetail === NOVA_SWITCH_TO_ROUTER) {
+			errorDetails.confirmationButtons = [
+				...(errorDetails.confirmationButtons ?? []),
+				{ data: { copilotContinueOnError: true, novaSwitchModel: { vendor: 'openrouter', id: 'nova' } }, label: l10n.t('Switch to Nova IDE') },
+			];
+			return errorDetails;
+		}
 		if (!errorDetails.responseIsFiltered) {
 			errorDetails.confirmationButtons = [
 				...(errorDetails.confirmationButtons ?? []),
