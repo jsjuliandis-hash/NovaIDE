@@ -316,9 +316,12 @@ export function registerServices(builder: IInstantiationServiceBuilder, extensio
 	}
 }
 
+// NOVA: Nova never sends the extension's telemetry nor fetches Microsoft experiments (the Null services are always used)
+const novaAllowsTelemetry = false as boolean;
+
 function setupMSFTExperimentationService(builder: IInstantiationServiceBuilder, extensionContext: ExtensionContext) {
 	const experimentsEnabled = workspace.getConfiguration('workbench').get<boolean>('enableExperiments', true);
-	if (ExtensionMode.Production === extensionContext.extensionMode && !isScenarioAutomation && experimentsEnabled) {
+	if (novaAllowsTelemetry && ExtensionMode.Production === extensionContext.extensionMode && !isScenarioAutomation && experimentsEnabled) { // NOVA
 		// Intitiate the experimentation service
 		builder.define(IExperimentationService, new SyncDescriptor(MicrosoftExperimentationService));
 	} else {
@@ -328,7 +331,7 @@ function setupMSFTExperimentationService(builder: IInstantiationServiceBuilder, 
 
 function setupTelemetry(builder: IInstantiationServiceBuilder, extensionContext: ExtensionContext, internalAIKey: string, externalAIKey: string) {
 
-	if (ExtensionMode.Production === extensionContext.extensionMode && !isScenarioAutomation) {
+	if (novaAllowsTelemetry && ExtensionMode.Production === extensionContext.extensionMode && !isScenarioAutomation) { // NOVA
 		builder.define(ITelemetryService, new SyncDescriptor(TelemetryService, [
 			extensionContext.extension.packageJSON.name,
 			internalAIKey,

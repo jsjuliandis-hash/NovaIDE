@@ -44,6 +44,7 @@ import { AllowedExtensionsService } from '../../../../../platform/extensionManag
 import { IStringDictionary } from '../../../../../base/common/collections.js';
 import { ChatEntitlementContext, IChatEntitlementService } from '../../../chat/common/chatEntitlementService.js';
 import { Lazy } from '../../../../../base/common/lazy.js';
+import { timeout } from '../../../../../base/common/async.js'; // NOVA
 import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { IDefaultAccountAuthenticationProvider } from '../../../../../base/common/defaultAccount.js';
 
@@ -1186,35 +1187,49 @@ suite('ExtensionEnablementService Test', () => {
 		assert.deepStrictEqual((<IExtension>target.args[0][0][0]).identifier, { id: 'pub.a' });
 	});
 
-	test('test chat extension is disabled on profile switch when setup is not completed', async () => {
+	// NOVA: the built-in chat extension is the Nova Agent engine; Nova never completes the Copilot chat setup,
+	// so the upstream test 'test chat extension is disabled on profile switch when setup is not completed' became these two
+	test('nova: chat extension stays enabled in a fresh profile where setup is not completed', async () => {
 		const chatExtensionId = productService.defaultChatAgent!.chatExtensionId;
 		const chatExtension = aLocalExtension(chatExtensionId, undefined, ExtensionType.System);
 		installed.push(chatExtension);
 
-		// Clear migration flag set by the setup() instance so the migration runs fresh
-		let storageService = instantiationService.get(IStorageService);
-		storageService.store('builtinChatExtensionEnablementMigration', false, StorageScope.PROFILE, StorageTarget.MACHINE);
+		const storageService = instantiationService.get(IStorageService);
+		storageService.remove('builtinChatExtensionEnablementMigration', StorageScope.PROFILE);
+		storageService.remove('novaBuiltinChatExtensionEnabled', StorageScope.PROFILE);
 
-		// Create a chat entitlement service with context where setup is not completed
 		const chatEntitlementService = new TestChatEntitlementService();
 		chatEntitlementService.context = new Lazy(() => ({ state: { completed: false }, onDidChange: Event.None })) as unknown as Lazy<ChatEntitlementContext>;
 
 		testObject = disposableStore.add(new TestExtensionEnablementService(instantiationService, chatEntitlementService));
 		await testObject.waitUntilInitialized();
 
-		// Chat extension should be disabled after initial setup
-		assert.strictEqual(testObject.getEnablementState(chatExtension), EnablementState.DisabledGlobally);
-
-		// Enable the chat extension to simulate it being enabled in a previous profile
-		await testObject.setEnablement([chatExtension], EnablementState.EnabledGlobally);
 		assert.strictEqual(testObject.getEnablementState(chatExtension), EnablementState.EnabledGlobally);
+	});
 
-		// Simulate switching to a fresh profile by clearing the migration flag
-		storageService = instantiationService.get(IStorageService);
-		storageService.store('builtinChatExtensionEnablementMigration', false, StorageScope.PROFILE, StorageTarget.MACHINE);
+	test('nova: chat extension disabled by the upstream migration is enabled again once, then the user choice is kept', async () => {
+		const chatExtensionId = productService.defaultChatAgent!.chatExtensionId;
+		const chatExtension = aLocalExtension(chatExtensionId, undefined, ExtensionType.System);
+		installed.push(chatExtension);
 
-		// Chat extension should be disabled again after computing enablement state
-		assert.strictEqual(testObject.getEnablementState(chatExtension), EnablementState.DisabledGlobally);
+		// A profile where the upstream migration already ran and disabled the chat extension
+		await testObject.setEnablement([chatExtension], EnablementState.DisabledGlobally);
+		const storageService = instantiationService.get(IStorageService);
+		storageService.store('builtinChatExtensionEnablementMigration', true, StorageScope.PROFILE, StorageTarget.MACHINE);
+		storageService.remove('novaBuiltinChatExtensionEnabled', StorageScope.PROFILE);
+
+		const chatEntitlementService = new TestChatEntitlementService();
+		chatEntitlementService.context = new Lazy(() => ({ state: { completed: false }, onDidChange: Event.None })) as unknown as Lazy<ChatEntitlementContext>;
+		testObject = disposableStore.add(new TestExtensionEnablementService(instantiationService, chatEntitlementService));
+		await testObject.waitUntilInitialized();
+		await timeout(0);
+		const afterNovaMigration = testObject.getEnablementState(chatExtension);
+
+		// The user disables it on purpose: it stays disabled
+		await testObject.setEnablement([chatExtension], EnablementState.DisabledGlobally);
+		const afterUserChoice = testObject.getEnablementState(chatExtension);
+
+		assert.deepStrictEqual([afterNovaMigration, afterUserChoice], [EnablementState.EnabledGlobally, EnablementState.DisabledGlobally]);
 	});
 
 	test('test extension is disabled by allowed list', async () => {

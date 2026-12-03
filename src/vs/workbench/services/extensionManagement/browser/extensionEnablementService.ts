@@ -37,6 +37,9 @@ import { isWeb } from '../../../../base/common/platform.js';
 import { ChatEntitlementService, IChatEntitlementService } from '../../chat/common/chatEntitlementService.js';
 import { IDefaultAccountService } from '../../../../platform/defaultAccount/common/defaultAccount.js';
 
+// NOVA: the built-in chat extension (Nova Agent engine) is never disabled for an unfinished Copilot chat setup
+const novaKeepsChatExtensionEnabled = true as boolean;
+
 const SOURCE = 'IWorkbenchExtensionEnablementService';
 
 type WorkspaceType = { readonly virtual: boolean; readonly trusted: boolean };
@@ -157,6 +160,14 @@ export class ExtensionEnablementService extends Disposable implements IWorkbench
 			return;
 		}
 
+		// NOVA: the built-in chat extension is the engine of the Nova Agent. Nova never completes the Copilot
+		// "chat setup", so the upstream migration below would always disable it. Instead, it stays enabled,
+		// and profiles where that migration already disabled it get it enabled again, once.
+		if (novaKeepsChatExtensionEnabled) {
+			this.novaEnableChatExtensionOnce(this._chatExtensionId);
+			return;
+		}
+
 		const builtinChatExtensionEnablementMigrationKey = 'builtinChatExtensionEnablementMigration';
 		const builtinChatExtensionEnablementMigration = this.storageService.getBoolean(builtinChatExtensionEnablementMigrationKey, StorageScope.PROFILE) === true;
 		if (builtinChatExtensionEnablementMigration) {
@@ -187,6 +198,21 @@ export class ExtensionEnablementService extends Disposable implements IWorkbench
 					this.logService.error('Failed to disable builtin chat extension during enablement migration', error);
 				}
 			}
+		}
+	}
+
+	// NOVA: see ensureChatExtensionInitialDisabledState
+	private novaEnableChatExtensionOnce(chatExtensionId: string): void {
+		const novaChatExtensionEnabledKey = 'novaBuiltinChatExtensionEnabled';
+		if (this.storageService.getBoolean(novaChatExtensionEnabledKey, StorageScope.PROFILE) === true) {
+			return;
+		}
+		this.storageService.store(novaChatExtensionEnabledKey, true, StorageScope.PROFILE, StorageTarget.MACHINE);
+		this.storageService.store('builtinChatExtensionEnablementMigration', true, StorageScope.PROFILE, StorageTarget.MACHINE);
+		if (this._isDisabledGlobally({ id: chatExtensionId })) {
+			this.logService.debug('Enabling the builtin chat extension (Nova Agent engine)');
+			this._enableExtension({ id: chatExtensionId })
+				.catch(error => this.logService.error('Failed to enable the builtin chat extension', error));
 		}
 	}
 

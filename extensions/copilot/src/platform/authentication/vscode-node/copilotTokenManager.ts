@@ -78,10 +78,11 @@ export class VSCodeCopilotTokenManager extends BaseCopilotTokenManager {
 			return { kind: 'failure', reason: failWith };
 		}
 
-		const allowNoAuthAccess = this.configurationService.getNonExtensionConfig<boolean>('chat.allowAnonymousAccess');
+		// NOVA: never anonymous access (it would send the device id to GitHub); without an open GitHub session there is no Copilot token, which is the normal case in Nova
+		const allowNoAuthAccess = false as boolean && this.configurationService.getNonExtensionConfig<boolean>('chat.allowAnonymousAccess');
 		const session = await getAnyAuthSession(this.configurationService, { silent: true });
 		if (!session && !allowNoAuthAccess) {
-			this._logService.warn('GitHub login failed');
+			this._logService.debug('GitHub login failed'); // NOVA: debug, not warn (no GitHub session is the normal case in Nova)
 			this._telemetryService.sendGHTelemetryErrorEvent('auth.github_login_failed');
 			return { kind: 'failure', reason: 'GitHubLoginFailed' };
 		}

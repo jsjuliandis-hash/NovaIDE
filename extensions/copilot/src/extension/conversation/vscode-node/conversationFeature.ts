@@ -42,10 +42,14 @@ import { startFeedbackCollection } from './feedbackCollection';
 import { registerNewWorkspaceIntentCommand } from './newWorkspaceFollowup';
 import { generateTerminalFixes, setLastCommandMatchResult } from './terminalFixGenerator';
 
+// NOVA: see the end of the ConversationFeature constructor
+const novaUnblocksActivation = true as boolean;
+
 /**
  * Class that checks if users are allowed to use the conversation feature,
  * and registers the relevant providers if they are.
  */
+
 export class ConversationFeature implements IExtensionContribution {
 	/** Disposables that exist for the lifetime of this object */
 	private readonly _disposables = new DisposableStore();
@@ -145,6 +149,13 @@ export class ConversationFeature implements IExtensionContribution {
 		}));
 
 		reevaluate();
+
+		// NOVA: Nova never gets a Copilot token, and without the Copilot CLI (whose models counted as "BYOK")
+		// activation waited for the BYOK model query, which itself waits for this extension to activate.
+		// Activation is not blocked; enablement still follows `reevaluate` (BYOK models present).
+		if (novaUnblocksActivation && !activationBlockerDeferred.isSettled) {
+			activationBlockerDeferred.complete();
+		}
 	}
 
 	get enabled() {

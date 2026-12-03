@@ -10,6 +10,7 @@ import { IFetcherService } from '../../../platform/networking/common/fetcherServ
 import { Disposable, DisposableStore } from '../../../util/vs/base/common/lifecycle';
 import { IInstantiationService } from '../../../util/vs/platform/instantiation/common/instantiation';
 import { BYOKKnownModels, isClientBYOKAllowed } from '../../byok/common/byokProvider';
+import { novaKnownModels } from '../../byok/common/novaKnownModels'; // NOVA
 import { IExtensionContribution } from '../../common/contributions';
 import { AbstractLanguageModelChatProvider } from './abstractLanguageModelChatProvider';
 import { AnthropicLMProvider } from './anthropicProvider';
@@ -22,6 +23,8 @@ import { OllamaLMProvider } from './ollamaProvider';
 import { OAIBYOKLMProvider } from './openAIProvider';
 import { OpenRouterLMProvider } from './openRouterProvider';
 import { XAIBYOKLMProvider } from './xAIProvider';
+
+const novaBundlesKnownModels = true as boolean; // NOVA
 
 export class BYOKContrib extends Disposable implements IExtensionContribution {
 	public readonly id: string = 'byok-contribution';
@@ -107,6 +110,10 @@ export class BYOKContrib extends Disposable implements IExtensionContribution {
 	}
 
 	private async _fetchKnownModelList(fetcherService: IFetcherService): Promise<Record<string, BYOKKnownModels>> {
+		// NOVA: the known models list is bundled (novaKnownModels.ts); no request to main.vscode-cdn.net
+		if (novaBundlesKnownModels) {
+			return novaKnownModels;
+		}
 		this._logService.info('BYOK: fetching known models list');
 		const data = await (await fetcherService.fetch('https://main.vscode-cdn.net/extensions/copilotChat.json', { method: 'GET', callSite: 'byok-known-models' })).json();
 		// Use this for testing with changes from a local file. Don't check in

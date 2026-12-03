@@ -15,7 +15,7 @@ export const dirs = [
 	'build/vite',
 	'extensions',
 	'extensions/configuration-editing',
-	// NOVA: 'extensions/copilot' removed, the built-in Copilot extension is not built nor shipped
+	'extensions/copilot', // NOVA: back as the Nova Agent engine (native chat agent, no GitHub)
 	'extensions/css-language-features',
 	'extensions/css-language-features/server',
 	'extensions/debug-auto-launch',

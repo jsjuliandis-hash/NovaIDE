@@ -9,9 +9,9 @@ import { BYOKContrib } from '../../byok/vscode-node/byokContribution';
 import { ChatDebugFileLoggerContribution } from '../../chat/vscode-node/chatDebugFileLoggerService';
 import { ChatQuotaContribution } from '../../chat/vscode-node/chatQuota.contribution';
 import { ChatSessionContextContribution } from '../../chatSessionContext/vscode-node/chatSessionContextProvider';
-import { ChatSessionsContrib } from '../../chatSessions/vscode-node/chatSessions';
+// import { ChatSessionsContrib } from '../../chatSessions/vscode-node/chatSessions'; // NOVA
 import { SessionStoreTracker } from '../../chronicle/vscode-node/sessionStoreTracker';
-import * as sessionSyncContribution from '../../chronicle/vscode-node/sessionSync.contribution';
+// import * as sessionSyncContribution from '../../chronicle/vscode-node/sessionSync.contribution'; // NOVA
 import * as chatBlockLanguageContribution from '../../codeBlocks/vscode-node/chatBlockLanguageFeatures.contribution';
 import { IExtensionContributionFactory, asContributionFactory } from '../../common/contributions';
 import { CompletionsCoreContribution } from '../../completions/vscode-node/completionsCoreContribution';
@@ -31,7 +31,7 @@ import { LanguageModelProxyContrib } from '../../externalAgents/vscode-node/lmPr
 import { WalkthroughCommandContribution } from '../../getting-started/vscode-node/commands';
 import * as newWorkspaceContribution from '../../getting-started/vscode-node/newWorkspace.contribution';
 import { ScmContextProviderContribution } from '../../git/vscode/scmContextprovider';
-import { GitHubMcpContrib } from '../../githubMcp/vscode-node/githubMcp.contribution';
+// import { GitHubMcpContrib } from '../../githubMcp/vscode-node/githubMcp.contribution'; // NOVA
 import { IgnoredFileProviderContribution } from '../../ignore/vscode-node/ignoreProvider';
 import { InlineEditProviderFeatureContribution } from '../../inlineEdits/vscode-node/inlineEditProviderFeature';
 import { FixTestFailureContribution } from '../../intents/vscode-node/fixTestFailureContributions';
@@ -100,11 +100,12 @@ export const vscodeNodeContributions: IExtensionContributionFactory[] = [
 	asContributionFactory(ChatSessionContextContribution),
 	asContributionFactory(CompletionsUnificationContribution),
 	workspaceIndexingContribution,
-	asContributionFactory(ChatSessionsContrib),
-	asContributionFactory(GitHubMcpContrib),
+	// NOVA: no Copilot CLI (writes ~/.copilot) nor GitHub cloud agent sessions
+	// asContributionFactory(ChatSessionsContrib),
+	// asContributionFactory(GitHubMcpContrib), // NOVA: no GitHub MCP server
 	asContributionFactory(OTelContrib),
 	asContributionFactory(SessionStoreTracker),
-	sessionSyncContribution,
+	// sessionSyncContribution, // NOVA: no cloud sync of chat sessions
 	asContributionFactory(BYOKContrib),
 ];
 

@@ -26,6 +26,9 @@ interface EmbeddingCacheEntriesWithExtensions {
 	extensions: { [key: string]: EmbeddingCacheEntries };
 }
 
+// NOVA: the remote embeddings caches (embeddings.vscode-cdn.net) are only useful with a Copilot token, which Nova never has
+const novaAllowsRemoteEmbeddingsCache = false as boolean;
+
 export enum RemoteCacheType {
 	Settings = 'settings',
 	Commands = 'commands',
@@ -269,6 +272,9 @@ export class RemoteEmbeddingsCache implements IEmbeddingsCache {
 	}
 
 	protected async fetchRemoteCache(): Promise<EmbeddingCacheEntries | undefined> {
+		if (!novaAllowsRemoteEmbeddingsCache) { // NOVA: no request to embeddings.vscode-cdn.net
+			return undefined;
+		}
 		if (this._remoteCacheEntries) {
 			return this._remoteCacheEntries;
 		}
@@ -292,6 +298,9 @@ export class RemoteEmbeddingsCache implements IEmbeddingsCache {
 	}
 
 	protected async fetchRemoteCacheLatest(): Promise<string | undefined> {
+		if (!novaAllowsRemoteEmbeddingsCache) { // NOVA: no request to embeddings.vscode-cdn.net
+			return undefined;
+		}
 		const remoteCacheLatestUpdateURL = await this.getRemoteCacheLatestUpdateURL();
 		try {
 			const response = await this.fetcherService.fetch(remoteCacheLatestUpdateURL, { method: 'GET', callSite: 'embeddings-remote-cache-latest' });
@@ -386,6 +395,9 @@ export class RemoteEmbeddingsExtensionCache extends RemoteEmbeddingsCache {
 	}
 
 	private async fetchRemoteExtensionCache(extensionId: string): Promise<EmbeddingCacheEntries | undefined> {
+		if (!novaAllowsRemoteEmbeddingsCache) { // NOVA: no request to embeddings.vscode-cdn.net
+			return undefined;
+		}
 		const baseExtensionCDNURL = await this.getBaseExtensionCDNURL();
 		const extensionUrl = `${baseExtensionCDNURL}/${extensionId}.json`;
 		try {

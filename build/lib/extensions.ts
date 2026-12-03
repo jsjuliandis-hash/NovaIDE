@@ -316,6 +316,9 @@ const nativeExtensions = [
 	'microsoft-authentication',
 ];
 
+// NOVA: see packageCopilotExtensionStream
+const novaShipsCopilotWithoutDependencies = true as boolean;
+
 const excludedExtensions = [
 	'copilot',
 	'vscode-api-tests',
@@ -474,8 +477,16 @@ export function packageCopilotExtensionStream(): Stream {
 
 	const localExtensionsStream = minifyExtensionResources(
 		fromLocal(extensionPath, false)
+			// NOVA: no Copilot CLI SDK (@github/copilot: runtime.node, tgrep, cli-native); Nova does not register the Copilot CLI
+			.pipe(filter(['**', '!node_modules/@github/copilot/**'], { dot: true }))
 			.pipe(rename(p => p.dirname = `extensions/copilot/${p.dirname}`))
 	);
+
+	// NOVA: dist/extension.js is a self-contained bundle; its only runtime requires are optional (telemetry,
+	// dotenv, source-map-support) or the Copilot CLI SDK, so no production dependency is shipped (upstream: ~850 MB raw)
+	if (novaShipsCopilotWithoutDependencies) {
+		return localExtensionsStream.pipe(util2.setExecutableBit(['**/*.sh']));
+	}
 
 	const productionDependencies = getProductionDependencies('extensions/copilot');
 	const dependenciesSrc = productionDependencies.map(d => path.relative(root, d)).map(d => [`${d}/**`, `!${d}/**/{test,tests}/**`]).flat();

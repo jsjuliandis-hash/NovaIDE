@@ -24,7 +24,7 @@ import { getProductionDependencies } from './lib/dependencies.ts';
 import { config } from './lib/electron.ts';
 import { createAsar } from './lib/asar.ts';
 import minimist from 'minimist';
-import { compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask } from './gulpfile.extensions.ts'; // NOVA: no built-in Copilot extension
+import { compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask, compileCopilotExtensionBuildTask } from './gulpfile.extensions.ts'; // NOVA: the built-in Copilot extension is back as the Nova Agent engine
 import { checkApiProposalNamesTask, copyCodiconsTask } from './lib/compilation.ts';
 import { getCopilotExcludeFilter, getCopilotTgrepExcludeFilter, getMxcExcludeFilter, getRipgrepExcludeFilter } from './lib/copilot.ts'; // NOVA: Copilot runtime/SDK helpers dropped (Nova does not ship @github/copilot-sdk)
 import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles } from './lib/osProxyResolver.ts';
@@ -560,7 +560,7 @@ BUILD_TARGETS.forEach(buildTarget => {
 			compileNativeExtensionsBuildTask,
 			util.rimraf(path.join(buildRoot, destinationFolderName)),
 			packageTask(platform, arch, sourceFolderName, destinationFolderName, opts),
-			// NOVA: the built-in Copilot extension is not shipped, so there is no ripgrep shim to prepare
+			// NOVA: no ripgrep shim to prepare, it only serves the Copilot CLI SDK, which Nova does not ship
 		];
 
 		if (platform === 'win32') {
@@ -585,7 +585,7 @@ BUILD_TARGETS.forEach(buildTarget => {
 			copyCodiconsTask,
 			cleanExtensionsBuildTask,
 			compileNonNativeExtensionsBuildTask,
-			// NOVA: the built-in Copilot extension is not shipped (Nova targets external CLI agents)
+			compileCopilotExtensionBuildTask, // NOVA: the Nova Agent engine (native chat agent, no GitHub, no Copilot CLI SDK)
 			compileExtensionMediaBuildTask,
 			writeISODate('out-build'),
 			esbuildBundleTask,

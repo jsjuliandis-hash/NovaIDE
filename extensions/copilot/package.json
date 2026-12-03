@@ -2367,12 +2367,6 @@
         "when": "!github.copilot.interactiveSession.disabled"
       }
     ],
-    "mcpServerDefinitionProviders": [
-      {
-        "id": "github",
-        "label": "GitHub"
-      }
-    ],
     "viewsWelcome": [
       {
         "view": "debug",
@@ -6729,86 +6723,6 @@
       {
         "name": "@vscode/copilot-typescript-server-plugin",
         "enableForWorkspaceTypeScriptVersions": true
-      }
-    ],
-    "chatSessions": [
-      {
-        "type": "copilotcli",
-        "name": "cli",
-        "displayName": "Copilot CLI",
-        "icon": "$(copilot)",
-        "welcomeTitle": "Copilot CLI",
-        "welcomeMessage": "Run tasks in the background with the Copilot CLI",
-        "inputPlaceholder": "Run tasks in the background with the Copilot CLI, type `#` for adding context",
-        "order": 1,
-        "canDelegate": true,
-        "description": "%github.copilot.session.providerDescription.background%",
-        "when": "config.github.copilot.chat.backgroundAgent.enabled",
-        "supportsAutoModel": true,
-        "requiresCopilotSignIn": true,
-        "capabilities": {
-          "supportsFileAttachments": true,
-          "supportsProblemAttachments": true,
-          "supportsToolAttachments": false,
-          "supportsImageAttachments": true,
-          "supportsSymbolAttachments": true,
-          "supportsSearchResultAttachments": true,
-          "supportsSourceControlAttachments": true,
-          "supportsPromptAttachments": true,
-          "supportsHandOffs": true
-        },
-        "commands": [
-          {
-            "name": "delegate",
-            "description": "Delegate chat session to cloud agent and create associated PR",
-            "when": "config.github.copilot.chat.cloudAgent.enabled"
-          },
-          {
-            "name": "compact",
-            "description": "%github.copilot.command.cli.compact.description%"
-          },
-          {
-            "name": "plan",
-            "description": "%github.copilot.command.cli.plan.description%",
-            "when": "config.github.copilot.chat.cli.planCommand.enabled"
-          },
-          {
-            "name": "fleet",
-            "description": "%github.copilot.command.cli.fleet.description%",
-            "when": "false"
-          },
-          {
-            "name": "remote",
-            "description": "%github.copilot.command.cli.remote.description%",
-            "when": "config.github.copilot.chat.cli.remote.enabled"
-          }
-        ],
-        "customAgentTarget": "github-copilot",
-        "requiresCustomModels": true,
-        "autoAttachReferences": true,
-        "useRequestToPopulateBuiltInPickers": true
-      },
-      {
-        "type": "copilot-cloud-agent",
-        "alternativeIds": [
-          "copilot-swe-agent"
-        ],
-        "name": "cloud",
-        "displayName": "Cloud",
-        "icon": "$(cloud)",
-        "welcomeTitle": "Cloud Agent",
-        "welcomeMessage": "Delegate tasks to the cloud",
-        "inputPlaceholder": "Delegate tasks to the cloud, type `#` for adding context",
-        "order": 2,
-        "canDelegate": true,
-        "description": "%github.copilot.session.providerDescription.cloud%",
-        "when": "config.github.copilot.chat.cloudAgent.enabled",
-        "supportsAutoModel": false,
-        "requiresCopilotSignIn": true,
-        "capabilities": {
-          "supportsFileAttachments": true
-        },
-        "autoAttachReferences": true
       }
     ],
     "chatAgents": [],
