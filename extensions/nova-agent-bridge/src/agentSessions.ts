@@ -84,6 +84,8 @@ interface RunActivity {
 	readonly toolCalls: Map<string, { title: string; kind?: string; shown: boolean; done: boolean; diff?: string }>;
 	/** Bumped when the agent writes text, so the next stretch of reasoning opens a new panel section. */
 	thoughtSegment: number;
+	/** True while a stretch of reasoning is open in the activity panel. */
+	thinkingOpen?: boolean;
 	planPending: number | undefined;
 }
 
@@ -945,6 +947,14 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	}
 
 	private renderUpdate(update: AcpSessionUpdate, stream: vscode.ChatResponseStream, activity: RunActivity, editedFiles: Set<string>, lastMessage: { id: string | undefined }): void {
+		// NOVA: close the open stretch of reasoning before a tool call or text, as the native agent does (an empty thinking chunk).
+		// Without it every thought of a run stays in one thinking part group, and the chat re-renders all of them with a forced
+		// layout on each update, so after ~20 tool calls without text the window lags more at every step.
+		if (activity.thinkingOpen && (update.sessionUpdate === 'tool_call' || (update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && update.content.text))) {
+			activity.thinkingOpen = false;
+			activity.thoughtSegment++;
+			stream.thinkingProgress({ id: '', text: '', metadata: { vscodeReasoningDone: true } });
+		}
 		switch (update.sessionUpdate) {
 			case 'agent_message_chunk':
 				if (update.content?.type === 'text' && update.content.text) {
@@ -961,6 +971,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 				// NOVA: the reasoning goes into the chat's collapsible activity panel (one per stretch of thinking), never as a new "Thinking…" line per event.
 				if (update.content?.type === 'text' && update.content.text) {
 					stream.thinkingProgress({ id: `${activity.runId}-thought-${activity.thoughtSegment}`, text: update.content.text });
+					activity.thinkingOpen = true;
 				}
 				break;
 			case 'tool_call':
