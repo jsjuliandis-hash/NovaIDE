@@ -3,7 +3,7 @@
 <html lang="pt-BR">
 <head>
 	<meta charset="utf-8" />
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; frame-src https://widget.livepix.gg;" />
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self';" />
 	<title>Apoie a Nova IDE</title>
 	<link rel="stylesheet" href="donation.css" />
 </head>
@@ -36,7 +36,10 @@
 				</div>
 
 				<div class="qr-box">
-					<iframe class="livepix" src="https://widget.livepix.gg/embed/376b5a28-01ab-47ea-9a31-45ff13d2dace" title="QR Code Pix do Live Pix" allow="clipboard-write"></iframe>
+					<!-- Nova's own QR code for https://livepix.gg/juliandis, with the Nova icon in the middle (error correction H).
+					     A local file: the popup no longer loads the Live Pix widget on every start. Made with the `qrcode` npm
+					     package; generator kept outside the repo (see docs/doc.md, donation popup). -->
+					<img class="livepix" src="livepix-qr.svg" width="240" height="324" alt="QR Code do Live Pix: livepix.gg/juliandis. Ajude no desenvolvimento desse projeto!" />
 				</div>
 
 				<div class="copy-field">

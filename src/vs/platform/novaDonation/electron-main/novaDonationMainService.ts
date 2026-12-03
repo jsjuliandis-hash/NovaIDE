@@ -1,7 +1,7 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE
  *  Main-process side of the donation popup: a frameless window over the IDE with the Nova IDE
- *  donation page (./media/donation.html), which embeds the Live Pix QR code widget. It opens once
+ *  donation page (./media/donation.html), with Nova's own QR code for the Live Pix page. It opens once
  *  per application start (not on window reloads or new windows), unless
  *  `nova.donation.showOnStartup` is off, and on demand with the "Support Nova IDE" command.
  *-------------------------------------------------------------------------------------------*/
@@ -30,7 +30,7 @@ export interface INovaDonationMainService extends INovaDonationService {
 /** Wait after the first window is ready, so the popup does not compete with the IDE starting up. */
 const STARTUP_DELAY_MS = 3000;
 
-/** Separate session: the page and the embedded Live Pix widget share no cookies or storage with the IDE. */
+/** Separate session: the page shares no cookies or storage with the IDE. */
 const DONATION_PARTITION = 'persist:nova-donation';
 
 /** Background of the page, shown until it paints. */
