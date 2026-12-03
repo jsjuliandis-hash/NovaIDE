@@ -411,11 +411,11 @@ export class ConversationFeature implements IExtensionContribution {
 					return [
 						{
 							command: 'github.copilot.terminal.fixTerminalLastCommand',
-							title: vscode.l10n.t('Fix using Copilot')
+							title: vscode.l10n.t('Fix using Nova Agent') // NOVA
 						},
 						{
 							command: 'github.copilot.terminal.explainTerminalLastCommand',
-							title: vscode.l10n.t('Explain using Copilot')
+							title: vscode.l10n.t('Explain using Nova Agent') // NOVA
 						}
 					];
 				}

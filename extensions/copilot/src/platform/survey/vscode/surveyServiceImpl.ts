@@ -21,6 +21,9 @@ const DEFAULT_SESSION_PROBABILITY = 2;
 const DEFAULT_NOTIFICATION_PROBABILITY = 20;
 const DEFAULT_SESSION_PROBABILITY_INACTIVE = 1;
 
+// NOVA: no Microsoft feedback survey (it opens an external survey and is not about Nova Agent)
+const novaPromptsSurvey = false as boolean;
+
 interface UsageData {
 	firstActive: number;
 	activeDays: number[];
@@ -161,6 +164,9 @@ export class SurveyService implements ISurveyService {
 	}
 
 	private async promptSurvey(surveyType: 'churn' | 'usage'): Promise<void> {
+		if (!novaPromptsSurvey) {
+			return;
+		}
 		const usage = await this.getUsageData();
 		const source = surveyType === 'churn' ? 'churn' : this.lastSource || '';
 		const language = this.lastLanguageId || '';

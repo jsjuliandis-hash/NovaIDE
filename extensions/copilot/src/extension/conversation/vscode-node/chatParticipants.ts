@@ -31,6 +31,9 @@ import { ChatTitleProvider } from '../../prompt/node/title';
 import { IUserFeedbackService } from './userActions';
 import { getAdditionalWelcomeMessage } from './welcomeMessageProvider';
 
+// NOVA: the Nova logo (icon font of nova-agent-bridge) instead of the Copilot icon
+const novaAgentIcon = 'nova-logo-nova';
+
 export class ChatAgentService implements IChatAgentService {
 	declare readonly _serviceBrand: undefined;
 
@@ -136,7 +139,7 @@ class ChatAgents implements IDisposable {
 
 	private registerEditingAgent(): IDisposable {
 		const editingAgent = this.createAgent(editingSessionAgentName, Intent.Edit);
-		editingAgent.iconPath = new vscode.ThemeIcon('copilot');
+		editingAgent.iconPath = new vscode.ThemeIcon(novaAgentIcon); // NOVA
 		editingAgent.additionalWelcomeMessage = this.additionalWelcomeMessage;
 		editingAgent.titleProvider = this.instantiationService.createInstance(ChatTitleProvider);
 		return editingAgent;
@@ -144,7 +147,7 @@ class ChatAgents implements IDisposable {
 
 	private registerEditingAgentEditor(): IDisposable {
 		const editingAgent = this.createAgent(editingSessionAgentEditorName, Intent.InlineChat);
-		editingAgent.iconPath = new vscode.ThemeIcon('copilot');
+		editingAgent.iconPath = new vscode.ThemeIcon(novaAgentIcon); // NOVA
 		return editingAgent;
 	}
 
@@ -164,7 +167,7 @@ class ChatAgents implements IDisposable {
 			return Intent.Unknown;
 		};
 		const defaultAgent = this.createAgent(defaultAgentName, intentGetter);
-		defaultAgent.iconPath = new vscode.ThemeIcon('copilot');
+		defaultAgent.iconPath = new vscode.ThemeIcon(novaAgentIcon); // NOVA
 
 		defaultAgent.helpTextPrefix = vscode.l10n.t('You can ask me general programming questions, or chat with the following participants which have specialized expertise and can perform actions:');
 		const helpPostfix = vscode.l10n.t({
@@ -176,11 +179,11 @@ class ChatAgents implements IDisposable {
 
 You can also ask me questions about your editor selection by [starting an inline chat session](command:inlineChat.start).
 
-Learn more about [GitHub Copilot](https://docs.github.com/copilot/using-github-copilot/getting-started-with-github-copilot?tool=vscode&utm_source=editor&utm_medium=chat-panel&utm_campaign=2024q3-em-MSFT-getstarted) in [Visual Studio Code](https://code.visualstudio.com/docs/copilot/overview). Or explore the [Copilot walkthrough](command:github.copilot.open.walkthrough).`,
+Learn more about Nova Agent in the [Nova IDE documentation](https://github.com/jsjuliandis-hash/NovaIDE#readme).`, // NOVA: no GitHub Copilot docs or walkthrough
 			comment: `{Locked='](command:inlineChat.start)'}`
 		});
 		const markdownString = new vscode.MarkdownString(helpPostfix);
-		markdownString.isTrusted = { enabledCommands: ['inlineChat.start', 'github.copilot.open.walkthrough'] };
+		markdownString.isTrusted = { enabledCommands: ['inlineChat.start'] }; // NOVA
 		defaultAgent.helpTextPostfix = markdownString;
 
 		defaultAgent.additionalWelcomeMessage = this.additionalWelcomeMessage;
@@ -192,14 +195,14 @@ Learn more about [GitHub Copilot](https://docs.github.com/copilot/using-github-c
 
 	private registerNotebookEditorDefaultAgent(): IDisposable {
 		const defaultAgent = this.createAgent('notebook', Intent.Editor);
-		defaultAgent.iconPath = new vscode.ThemeIcon('copilot');
+		defaultAgent.iconPath = new vscode.ThemeIcon(novaAgentIcon); // NOVA
 
 		return defaultAgent;
 	}
 
 	private registerNotebookDefaultAgent(): IDisposable {
 		const defaultAgent = this.createAgent(notebookEditorAgentName, Intent.notebookEditor);
-		defaultAgent.iconPath = new vscode.ThemeIcon('copilot');
+		defaultAgent.iconPath = new vscode.ThemeIcon(novaAgentIcon); // NOVA
 
 		return defaultAgent;
 	}

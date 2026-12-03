@@ -314,6 +314,11 @@ interface IChatQuotasAccessor {
 
 const CHAT_ALLOW_ANONYMOUS_CONFIGURATION_KEY = 'chat.allowAnonymousAccess';
 
+// NOVA: Nova has no Copilot setup (sign-in and install). The built-in chat extension is the Nova Agent and
+// ships enabled, so once it is installed and enabled the setup counts as completed. This hides the
+// "set up Copilot" placeholders (agents, code actions, rename, menus) that would duplicate the real ones.
+const novaTreatsEnabledChatExtensionAsSetUp = true as boolean;
+
 function isAnonymous(configurationService: IConfigurationService, entitlement: ChatEntitlement, sentiment: IChatSentiment): boolean {
 	if (configurationService.getValue(CHAT_ALLOW_ANONYMOUS_CONFIGURATION_KEY) !== true) {
 		return false; // only enabled behind an experimental setting
@@ -1539,6 +1544,9 @@ export class ChatEntitlementContext extends Disposable {
 
 			if (context.installed && !context.disabled) {
 				context.hidden = false; // treat this as a sign to make Chat visible again in case it is hidden
+				if (novaTreatsEnabledChatExtensionAsSetUp) { // NOVA
+					this._state.completed = true;
+				}
 			}
 		}
 

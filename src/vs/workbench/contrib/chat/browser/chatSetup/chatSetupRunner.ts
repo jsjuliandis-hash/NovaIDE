@@ -40,6 +40,12 @@ import { IHostService } from '../../../../services/host/browser/host.js';
 import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
 import { ExtensionIdentifier } from '../../../../../platform/extensions/common/extensions.js';
 import { raceTimeout } from '../../../../../base/common/async.js';
+import { MANAGE_CHAT_COMMAND_ID } from '../../common/constants.js';
+
+// NOVA: Nova never runs the Copilot setup (GitHub sign-in, plans, install). Anything that asks for it
+// (status, model picker, welcome links, setup agents without a model) opens the language models
+// editor instead, where the user adds a model for the Nova Agent.
+const novaRunsCopilotSetup = false as boolean;
 
 type ChatSetupDialogShownEvent = {
 	source: ChatSetupSource;
@@ -300,6 +306,18 @@ export function getChatSetupDialogFooter(
 	}
 
 	return localize({ key: 'settings', comment: ['{Locked="["}', '{Locked="]({1})"}', '{Locked="]({2})"}', '{Locked="]({4})"}', '{Locked="]({5})"}'] }, "By continuing, you agree to {0}'s [Terms]({1}) and [Privacy Statement]({2}). {3} Copilot may show [public code]({4}) suggestions and use your data to improve the product. You can change these [settings]({5}) anytime.", content.providerName, content.termsStatementUrl, content.privacyStatementUrl, content.providerName, content.publicCodeMatchesUrl, settingsUrl);
+}
+
+/**
+ * NOVA: runs the chat setup, or in Nova (no Copilot setup) opens the language models editor and reports
+ * the setup as canceled. Every place that would run the setup goes through here.
+ */
+export async function novaRunChatSetup(instantiationService: IInstantiationService, context: ChatEntitlementContext, controller: Lazy<ChatSetupController>, options?: IChatSetupRunOptions): Promise<IChatSetupResult> {
+	if (!novaRunsCopilotSetup) {
+		await instantiationService.invokeFunction(accessor => accessor.get(ICommandService).executeCommand(MANAGE_CHAT_COMMAND_ID));
+		return { dialogSkipped: true, success: undefined /* canceled: nothing was set up */ };
+	}
+	return ChatSetup.getInstance(instantiationService, context, controller).run(options);
 }
 
 export class ChatSetup {

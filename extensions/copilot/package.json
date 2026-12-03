@@ -1,7 +1,7 @@
 {
   "name": "copilot-chat",
-  "displayName": "GitHub Copilot",
-  "description": "AI chat features powered by Copilot",
+  "displayName": "Nova Agent",
+  "description": "%nova.description%",
   "version": "0.68.0",
   "build": "1",
   "completionsCoreVersion": "1.378.1799",
@@ -19,7 +19,7 @@
     "url": "https://github.com/microsoft/vscode/issues"
   },
   "qna": "https://github.com/github-community/community/discussions/categories/copilot",
-  "icon": "assets/copilot.png",
+  "icon": "assets/nova-agent.png",
   "pricing": "Trial",
   "engines": {
     "vscode": "^1.140.0",
@@ -1360,7 +1360,7 @@
       {
         "id": "github.copilot.default",
         "name": "GitHubCopilot",
-        "fullName": "GitHub Copilot",
+        "fullName": "Nova Agent",
         "description": "%copilot.description%",
         "isDefault": true,
         "locations": [
@@ -1477,7 +1477,7 @@
       {
         "id": "github.copilot.editingSession",
         "name": "GitHubCopilot",
-        "fullName": "GitHub Copilot",
+        "fullName": "Nova Agent",
         "description": "%copilot.edits.description%",
         "isDefault": true,
         "locations": [
@@ -1490,7 +1490,7 @@
       {
         "id": "github.copilot.editingSessionEditor",
         "name": "GitHubCopilot",
-        "fullName": "GitHub Copilot",
+        "fullName": "Nova Agent",
         "description": "%copilot.edits.description%",
         "isDefault": true,
         "locations": [
@@ -1501,7 +1501,7 @@
       {
         "id": "github.copilot.editsAgent",
         "name": "agent",
-        "fullName": "GitHub Copilot",
+        "fullName": "Nova Agent",
         "description": "%copilot.agent.description%",
         "locations": [
           "panel"
@@ -1607,7 +1607,7 @@
       {
         "id": "github.copilot.notebook",
         "name": "GitHubCopilot",
-        "fullName": "GitHub Copilot",
+        "fullName": "Nova Agent",
         "description": "%copilot.description%",
         "isDefault": true,
         "locations": [
@@ -1628,7 +1628,7 @@
       {
         "id": "github.copilot.notebookEditorAgent",
         "name": "GitHubCopilot",
-        "fullName": "GitHub Copilot",
+        "fullName": "Nova Agent",
         "description": "%copilot.description%",
         "isDefault": true,
         "locations": [
@@ -1733,7 +1733,8 @@
     "languageModelChatProviders": [
       {
         "vendor": "copilot",
-        "displayName": "Copilot"
+        "displayName": "Copilot",
+        "when": "false"
       },
       {
         "vendor": "copilotcli",
@@ -5665,12 +5666,6 @@
           "group": "otel@1"
         }
       ],
-      "chat/newSession": [
-        {
-          "command": "github.copilot.cli.newSession",
-          "group": "4_recommendations@0"
-        }
-      ],
       "testing/item/result": [
         {
           "command": "github.copilot.tests.fixTestFailure.fromInline",
@@ -5712,7 +5707,7 @@
         },
         {
           "command": "github.copilot.interactiveSession.feedback",
-          "when": "github.copilot-chat.activated && !github.copilot.interactiveSession.disabled"
+          "when": "false"
         },
         {
           "command": "github.copilot.debug.workbenchState",
@@ -5984,11 +5979,11 @@
         },
         {
           "command": "github.copilot.nes.captureExpected.start",
-          "when": "github.copilot.inlineEditsEnabled"
+          "when": "false"
         },
         {
           "command": "github.copilot.nes.captureExpected.submit",
-          "when": "github.copilot.inlineEditsEnabled"
+          "when": "false"
         },
         {
           "command": "github.copilot.sessions.commit",
@@ -6012,6 +6007,102 @@
         },
         {
           "command": "github.copilot.sessions.initializeRepository",
+          "when": "false"
+        },
+        {
+          "command": "agents.github.copilot.cli.deleteSessions",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.cli.newSession",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.cli.newSessionToSide",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.copilotCLI.addFileReference",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.copilotCLI.addSelection",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.copilotCLI.acceptDiff",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.copilotCLI.rejectDiff",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.cloud.resetWorkspaceConfirmations",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.cloudSessions.clearCaches",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.sessionSync.deleteSessions",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.openSuggestionsPanel",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.toggleStatusMenu",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.completions.disable",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.completions.enable",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.completions.toggle",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.openModelPicker",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.nes.captureExpected.confirm",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.nes.captureExpected.abort",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.buildRemoteWorkspaceIndex",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.deleteExternalIngestWorkspaceIndex",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.chat.codeReview.run",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.report",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.open.walkthrough",
+          "when": "false"
+        },
+        {
+          "command": "github.copilot.debug.generateSTest",
           "when": "false"
         }
       ],
@@ -6202,13 +6293,6 @@
           "when": "config.github.copilot.chat.reviewAgent.enabled && github.copilot.chat.reviewDiff.enabled && scmProvider == git && scmProviderRootUri in github.copilot.chat.reviewDiff.enabledRootUris"
         }
       ],
-      "scm/sourceControl": [
-        {
-          "command": "github.copilot.cli.openInCopilotCLI",
-          "group": "3_worktree@1",
-          "when": "scmProvider == git"
-        }
-      ],
       "scm/resourceGroup/context": [
         {
           "command": "github.copilot.chat.review.stagedChanges",
@@ -6249,11 +6333,6 @@
           "command": "github.copilot.tests.fixTestFailure",
           "when": "testing.testItemHasUri",
           "group": "inline@1"
-        }
-      ],
-      "issue/reporter": [
-        {
-          "command": "github.copilot.report"
         }
       ],
       "github.copilot.chat.debug.filter": [
@@ -6551,166 +6630,6 @@
         "command": "github.copilot.nes.captureExpected.abort",
         "key": "escape",
         "when": "copilotNesCaptureMode && editorTextFocus"
-      }
-    ],
-    "walkthroughs": [
-      {
-        "id": "copilotWelcome",
-        "title": "%github.copilot.walkthrough.title%",
-        "description": "%github.copilot.walkthrough.description%",
-        "when": "!isWeb",
-        "steps": [
-          {
-            "id": "copilot.setup.signIn",
-            "title": "%github.copilot.walkthrough.setup.signIn.title%",
-            "description": "%github.copilot.walkthrough.setup.signIn.description%",
-            "when": "chatEntitlementSignedOut && !view.workbench.panel.chat.view.copilot.visible && !github.copilot-chat.activated && !github.copilot.offline && !github.copilot.interactiveSession.individual.disabled && !github.copilot.interactiveSession.individual.expired && !github.copilot.interactiveSession.enterprise.disabled && !github.copilot.interactiveSession.contactSupport && !github.copilot.interactiveSession.invalidToken && !github.copilot.interactiveSession.rateLimited && !github.copilot.interactiveSession.gitHubLoginFailed",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.panelChat.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.setup.signInNoAction",
-            "title": "%github.copilot.walkthrough.setup.signIn.title%",
-            "description": "%github.copilot.walkthrough.setup.noAction.description%",
-            "when": "chatEntitlementSignedOut && view.workbench.panel.chat.view.copilot.visible && !github.copilot-chat.activated && !github.copilot.offline && !github.copilot.interactiveSession.individual.disabled && !github.copilot.interactiveSession.individual.expired && !github.copilot.interactiveSession.enterprise.disabled && !github.copilot.interactiveSession.contactSupport && !github.copilot.interactiveSession.invalidToken && !github.copilot.interactiveSession.rateLimited && !github.copilot.interactiveSession.gitHubLoginFailed",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.panelChat.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.setup.signUp",
-            "title": "%github.copilot.walkthrough.setup.signUp.title%",
-            "description": "%github.copilot.walkthrough.setup.signUp.description%",
-            "when": "chatPlanCanSignUp && !view.workbench.panel.chat.view.copilot.visible && !github.copilot-chat.activated && !github.copilot.offline && (github.copilot.interactiveSession.individual.disabled || github.copilot.interactiveSession.individual.expired) && !github.copilot.interactiveSession.enterprise.disabled && !github.copilot.interactiveSession.contactSupport && !github.copilot.interactiveSession.invalidToken && !github.copilot.interactiveSession.rateLimited && !github.copilot.interactiveSession.gitHubLoginFailed",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.panelChat.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.setup.signUpNoAction",
-            "title": "%github.copilot.walkthrough.setup.signUp.title%",
-            "description": "%github.copilot.walkthrough.setup.noAction.description%",
-            "when": "chatPlanCanSignUp && view.workbench.panel.chat.view.copilot.visible && !github.copilot-chat.activated && !github.copilot.offline && (github.copilot.interactiveSession.individual.disabled || github.copilot.interactiveSession.individual.expired) && !github.copilot.interactiveSession.enterprise.disabled && !github.copilot.interactiveSession.contactSupport && !github.copilot.interactiveSession.invalidToken && !github.copilot.interactiveSession.rateLimited && !github.copilot.interactiveSession.gitHubLoginFailed",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.panelChat.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.panelChat",
-            "title": "%github.copilot.walkthrough.panelChat.title%",
-            "description": "%github.copilot.walkthrough.panelChat.description%",
-            "when": "!chatEntitlementSignedOut || chatIsEnabled ",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/workspace-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.panelChat.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.edits",
-            "title": "%github.copilot.walkthrough.edits.title%",
-            "description": "%github.copilot.walkthrough.edits.description%",
-            "when": "!chatEntitlementSignedOut || chatIsEnabled ",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/edits.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/edits-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/edits-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/edits-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.edits.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.firstSuggest",
-            "title": "%github.copilot.walkthrough.firstSuggest.title%",
-            "description": "%github.copilot.walkthrough.firstSuggest.description%",
-            "when": "!chatEntitlementSignedOut || chatIsEnabled ",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/ghost-text.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/ghost-text-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/ghost-text-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/ghost-text-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.firstSuggest.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.inlineChatNotMac",
-            "title": "%github.copilot.walkthrough.inlineChatNotMac.title%",
-            "description": "%github.copilot.walkthrough.inlineChatNotMac.description%",
-            "when": "!isMac && (!chatEntitlementSignedOut || chatIsEnabled )",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.inlineChatNotMac.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.inlineChatMac",
-            "title": "%github.copilot.walkthrough.inlineChatMac.title%",
-            "description": "%github.copilot.walkthrough.inlineChatMac.description%",
-            "when": "isMac && (!chatEntitlementSignedOut || chatIsEnabled )",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/inline-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.inlineChatMac.media.altText%"
-            }
-          },
-          {
-            "id": "copilot.sparkle",
-            "title": "%github.copilot.walkthrough.sparkle.title%",
-            "description": "%github.copilot.walkthrough.sparkle.description%",
-            "when": "!chatEntitlementSignedOut || chatIsEnabled",
-            "media": {
-              "video": {
-                "dark": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/git-commit.mp4",
-                "light": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/git-commit-light.mp4",
-                "hc": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/git-commit-hc.mp4",
-                "hcLight": "https://vscodewalkthroughs.z1.web.core.windows.net/v0.26/git-commit-hclight.mp4"
-              },
-              "altText": "%github.copilot.walkthrough.sparkle.media.altText%"
-            }
-          }
-        ]
       }
     ],
     "jsonValidation": [

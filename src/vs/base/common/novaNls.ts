@@ -10,6 +10,12 @@
  */
 export const novaTranslations: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>>> = {
 	'pt-br': {
+		'vs/workbench/contrib/chat/browser/actions/chatActions': {
+			'nova.showExtensionsUsingModels': 'Mostrar Extensões que Usam Modelos de Linguagem',
+		},
+		'vs/workbench/contrib/chat/browser/chatSetup/chatSetupProviders': {
+			'nova.chatSetup.modelNeeded': 'Adicione um modelo para usar o Nova Agent: [Gerenciar Modelos de Linguagem](command:workbench.action.chat.manage). Um modelo local ou um modelo grátis do OpenRouter funciona sem assinatura.',
+		},
 		'vs/workbench/contrib/chat/browser/widget/chatWidget': {
 			'nova.chat.chooseProvider.title': 'Escolha um Provedor para Começar',
 			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode, Codex CLI, Gemini CLI, NVIDIA ou OpenRouter (os dois últimos têm modelos gratuitos). Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats Locais, escolha um modelo na caixa de texto.',

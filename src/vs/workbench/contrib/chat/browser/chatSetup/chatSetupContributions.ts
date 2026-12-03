@@ -61,13 +61,18 @@ import { buildUpgradeUrlWithRedirect, ChatSetupAnonymous, ChatSetupSource, ChatS
 import { ChatSetupController } from './chatSetupController.js';
 import { GrowthSessionController, registerGrowthSession } from './chatSetupGrowthSession.js';
 import { AICodeActionsHelper, AINewSymbolNamesProvider, ChatCodeActionsProvider, SetupAgent } from './chatSetupProviders.js';
-import { ChatSetup } from './chatSetupRunner.js';
+import { novaRunChatSetup } from './chatSetupRunner.js'; // NOVA
 
 const defaultChat = {
 	chatExtensionId: product.defaultChatAgent?.chatExtensionId ?? '',
 };
 
 const SIGN_IN_TITLE_BAR_ACTION_ID = 'workbench.action.chat.signInIndicator';
+
+// NOVA: Nova never signs in to GitHub Copilot. The built-in agent works with the models the user adds,
+// so there is no sign-in button, Accounts entry, growth session or Copilot URL handler, and the
+// setup command is not offered in the Command Palette (see also novaRunChatSetup and SetupAgent).
+const novaUsesCopilotSetup = false as boolean;
 
 export class ChatSetupContribution extends Disposable implements IWorkbenchContribution {
 
@@ -97,10 +102,14 @@ export class ChatSetupContribution extends Disposable implements IWorkbenchContr
 		const controller = new Lazy(() => this._register(this.instantiationService.createInstance(ChatSetupController, context, requests)));
 
 		this.registerSetupAgents(context, controller);
-		this.registerGrowthSession(chatEntitlementService);
+		if (novaUsesCopilotSetup) { // NOVA
+			this.registerGrowthSession(chatEntitlementService);
+		}
 		this.registerActions(context, requests, controller);
-		this.registerSignInTitleBarEntry(actionViewItemService);
-		this.registerUrlLinkHandler();
+		if (novaUsesCopilotSetup) { // NOVA
+			this.registerSignInTitleBarEntry(actionViewItemService);
+			this.registerUrlLinkHandler();
+		}
 		this.checkExtensionInstallation(context);
 	}
 
@@ -231,7 +240,7 @@ export class ChatSetupContribution extends Disposable implements IWorkbenchContr
 					id: CHAT_SETUP_ACTION_ID,
 					title: ChatSetupTriggerAction.CHAT_SETUP_ACTION_LABEL,
 					category: CHAT_CATEGORY,
-					f1: true,
+					f1: novaUsesCopilotSetup, // NOVA
 					precondition: ContextKeyExpr.or(
 						ChatContextKeys.Setup.hidden,
 						ChatContextKeys.Setup.disabledInWorkspace,
@@ -269,8 +278,7 @@ export class ChatSetupContribution extends Disposable implements IWorkbenchContr
 					chatWidget?.setInput(options.inputValue);
 				}
 
-				const setup = ChatSetup.getInstance(instantiationService, context, controller);
-				const result = await setup.run({ telemetrySource: ChatSetupSource.Command, ...options });
+				const result = await novaRunChatSetup(instantiationService, context, controller, { telemetrySource: ChatSetupSource.Command, ...options }); // NOVA
 				if (options?.returnResult) {
 					return result;
 				}
@@ -563,9 +571,11 @@ export class ChatSetupContribution extends Disposable implements IWorkbenchContr
 
 		registerAction2(ChatSetupTriggerAction);
 		registerAction2(ChatSetupTriggerForceSignInDialogAction);
-		registerAction2(ChatSetupFromAccountsAction);
-		registerAction2(ChatSetupSignInTitleBarAction);
-		registerAction2(ToggleSignInTitleBarAction);
+		if (novaUsesCopilotSetup) { // NOVA
+			registerAction2(ChatSetupFromAccountsAction);
+			registerAction2(ChatSetupSignInTitleBarAction);
+			registerAction2(ToggleSignInTitleBarAction);
+		}
 		registerAction2(ChatSetupTriggerAnonymousWithoutDialogAction);
 		registerAction2(ChatSetupTriggerSupportAnonymousAction);
 		registerAction2(UpgradePlanAction);

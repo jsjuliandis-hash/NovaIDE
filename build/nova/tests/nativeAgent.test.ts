@@ -12,6 +12,10 @@
  *  - without the Copilot CLI, the extension never activated for BYOK models (and the GitHub MCP
  *    provider, declared but not registered, blocked the chat on "Activating MCP extensions").
  *
+ *  Phase 2 (2026-12-03), brand and screens: Nova Agent instead of GitHub Copilot in the extension, no
+ *  Copilot setup/sign-in anywhere (title bar, status bar, Accounts, Add Models, chat), Copilot API URLs
+ *  out of product.json, no Microsoft survey, and the per-turn request limit with Nova's text and default.
+ *
  *  The real files are read; a test fails when the Nova line is gone or the upstream line is back.
  *-------------------------------------------------------------------------------------------*/
 
@@ -89,4 +93,99 @@ test('telemetry is off by default (built-in extensions sent it to mobile.events.
 	// Microsoft authentication, TypeScript, markdown and merge-conflict extensions sent telemetry.
 	const service = read('src', 'vs', 'platform', 'telemetry', 'common', 'telemetryService.ts');
 	assert.match(service, /'default': TelemetryConfiguration\.OFF, \/\/ NOVA/);
+});
+
+// ---- Phase 2: brand and screens
+
+const core = (...parts: string[]) => read('src', 'vs', 'workbench', ...parts);
+
+test('the extension is branded Nova Agent (name, icon, chat participants, pt-BR translations)', () => {
+	const manifest = JSON.parse(copilot('package.json')) as {
+		displayName: string; icon: string; contributes: { chatParticipants: { fullName?: string }[]; walkthroughs?: unknown };
+	};
+	assert.equal(manifest.displayName, 'Nova Agent');
+	assert.equal(manifest.icon, 'assets/nova-agent.png');
+	assert.ok(fs.existsSync(path.join(root, 'extensions', 'copilot', manifest.icon)), 'the Nova Agent icon is missing');
+	assert.deepEqual(manifest.contributes.chatParticipants.filter(p => p.fullName === 'GitHub Copilot'), [], 'a chat participant is called GitHub Copilot again');
+	assert.equal('walkthroughs' in manifest.contributes, false, 'the GitHub sign-in walkthrough is back');
+	// built-in extensions only get translations in language-pack format (see build/nova/devNls.ts and src/vs/base/node/nls.ts)
+	const i18n = JSON.parse(copilot('i18n', 'pt-br.i18n.json')) as { contents: { package: Record<string, string>; bundle: Record<string, string> } };
+	assert.equal(i18n.contents.package['nova.description'] !== undefined && i18n.contents.bundle['Continue to iterate?'] !== undefined, true);
+	assert.match(copilot('.vscodeignore'), /^!i18n\/\*\.i18n\.json$/m, 'the pt-BR translations are not shipped');
+	// the chat would show the Copilot icon and point /help to the GitHub Copilot docs and walkthrough
+	const participants = copilot('src', 'extension', 'conversation', 'vscode-node', 'chatParticipants.ts');
+	assert.equal(participants.includes("new vscode.ThemeIcon('copilot')"), false, 'a chat participant uses the Copilot icon again');
+	assert.equal(participants.includes('github.copilot.open.walkthrough'), false, '/help links the Copilot walkthrough again');
+});
+
+test('Copilot-only commands and menus stay hidden (Copilot CLI, cloud agent, completions, GitHub issue reporter)', () => {
+	const manifest = JSON.parse(copilot('package.json')) as {
+		contributes: { menus: Record<string, { command?: string; when?: string }[]>; languageModelChatProviders: { vendor: string; when?: string }[] };
+	};
+	const menus = manifest.contributes.menus;
+	const hidden = new Set(menus.commandPalette.filter(i => i.when === 'false').map(i => i.command));
+	for (const command of ['github.copilot.cli.newSession', 'github.copilot.chat.cloudSessions.clearCaches', 'github.copilot.chat.toggleStatusMenu', 'github.copilot.chat.completions.toggle', 'github.copilot.chat.codeReview.run', 'github.copilot.report', 'github.copilot.open.walkthrough', 'github.copilot.interactiveSession.feedback']) {
+		assert.ok(hidden.has(command), `${command} is in the Command Palette again`);
+	}
+	const inMenu = (menu: string, command: string) => (menus[menu] ?? []).some(i => i.command === command);
+	assert.equal(inMenu('chat/newSession', 'github.copilot.cli.newSession'), false, 'New Copilot CLI Session is in the new chat menu again');
+	assert.equal(inMenu('scm/sourceControl', 'github.copilot.cli.openInCopilotCLI'), false, 'Open in GitHub Copilot CLI is in Source Control again');
+	assert.equal(inMenu('issue/reporter', 'github.copilot.report'), false, 'the Copilot issue reporter is back');
+	// "Add Models" listed "Copilot", which needs a GitHub subscription
+	assert.equal(manifest.contributes.languageModelChatProviders.find(v => v.vendor === 'copilot')?.when, 'false');
+});
+
+test('the core never runs the Copilot setup nor offers a Copilot sign-in', () => {
+	const runner = core('contrib', 'chat', 'browser', 'chatSetup', 'chatSetupRunner.ts');
+	assert.match(runner, /const novaRunsCopilotSetup = false as boolean;/);
+	assert.match(runner, /if \(!novaRunsCopilotSetup\) \{\s*await instantiationService\.invokeFunction\(accessor => accessor\.get\(ICommandService\)\.executeCommand\(MANAGE_CHAT_COMMAND_ID\)\);/);
+	for (const file of ['chatSetupContributions.ts', 'chatSetupProviders.ts']) {
+		const source = core('contrib', 'chat', 'browser', 'chatSetup', file);
+		assert.equal(/ChatSetup\.getInstance\([^)]*\)\.run\(/.test(source), false, `${file} runs the Copilot setup directly again (use novaRunChatSetup)`);
+	}
+	const contributions = core('contrib', 'chat', 'browser', 'chatSetup', 'chatSetupContributions.ts');
+	assert.match(contributions, /const novaUsesCopilotSetup = false as boolean;/);
+	assert.match(contributions, /if \(novaUsesCopilotSetup\) \{ \/\/ NOVA\s*registerAction2\(ChatSetupFromAccountsAction\);\s*registerAction2\(ChatSetupSignInTitleBarAction\);\s*registerAction2\(ToggleSignInTitleBarAction\);/);
+	assert.match(contributions, /if \(novaUsesCopilotSetup\) \{ \/\/ NOVA\s*this\.registerSignInTitleBarEntry\(actionViewItemService\);/);
+	// Copilot status bar entry (Sign In, plans, quotas)
+	assert.match(core('contrib', 'chat', 'browser', 'chat.shared.contribution.ts'), /if \(novaShowsCopilotStatus\) \{ \/\/ NOVA\s*registerWorkbenchContribution2\(ChatStatusBarEntry\.ID/);
+	// "GitHub Copilot" sign-in entry in Add Models
+	assert.match(core('contrib', 'chat', 'browser', 'chatManagement', 'chatModelsWidget.ts'), /novaOffersCopilotSignIn && this\.defaultAccountResolved/);
+	// a request without a model explains how to add one instead of "set up GitHub Copilot and sign in"
+	assert.match(core('contrib', 'chat', 'browser', 'chatSetup', 'chatSetupProviders.ts'), /localize\('nova\.chatSetup\.modelNeeded'/);
+});
+
+test('an enabled built-in agent counts as set up, but the chat welcome still depends on having a model', () => {
+	// completed hides the "set up Copilot" placeholders (agents, code actions, rename, Explain/Fix menus)
+	const entitlement = core('services', 'chat', 'common', 'chatEntitlementService.ts');
+	assert.match(entitlement, /if \(novaTreatsEnabledChatExtensionAsSetUp\) \{ \/\/ NOVA\s*this\._state\.completed = true;/);
+	// with completed alone, the empty sessions list replaced the Nova welcome for users without a model
+	assert.match(core('contrib', 'chat', 'browser', 'widgetHosts', 'viewPane', 'chatViewPane.ts'), /newSessionsContainerVisible =\s*this\.chatEntitlementService\.hasByokModels && \/\* NOVA/);
+	assert.match(core('contrib', 'chat', 'browser', 'widget', 'chatWidget.ts'), /'chat-view-getting-started-disabled',\s*this\.chatEntitlementService\.hasByokModels\); \/\/ NOVA/);
+	// the built-in agent's responses hide the name header, as upstream does for "GitHub Copilot"
+	assert.match(core('contrib', 'chat', 'browser', 'widget', 'chatListRenderer.ts'), /username === COPILOT_USERNAME \|\| username === NOVA_AGENT_USERNAME \|\| \/\/ NOVA/);
+});
+
+test('product.json has no Copilot plan pages nor GitHub Copilot API endpoints', () => {
+	const agent = (JSON.parse(read('product.json')) as { defaultChatAgent: Record<string, unknown> }).defaultChatAgent;
+	for (const key of ['entitlementUrl', 'entitlementSignupLimitedUrl', 'tokenEntitlementUrl', 'mcpRegistryDataUrl', 'managedSettingsUrl', 'termsStatementUrl', 'privacyStatementUrl', 'upgradePlanUrl', 'managePlanUrl', 'signUpUrl']) {
+		assert.equal(agent[key], '', `defaultChatAgent.${key} points somewhere again`);
+	}
+	assert.equal(JSON.stringify(agent).includes('copilot_internal'), false);
+});
+
+test('utility tasks before the first chat request use the chosen model (Generate Commit Message asked for a GitHub login)', () => {
+	const endpoint = copilot('src', 'extension', 'prompt', 'vscode-node', 'endpointProviderImpl.ts');
+	assert.match(endpoint, /const novaUtilityFallsBackToFirstUserModel = true as boolean;/);
+	assert.match(endpoint, /if \(!this\._mainAgentBYOKModel && novaUtilityFallsBackToFirstUserModel\) \{\s*this\._mainAgentBYOKModel = \(await lm\.selectChatModels\(\)\)\.find\(model => model\.vendor !== 'copilot'\);/);
+});
+
+test('per-turn request limit: Nova default and text, and no Microsoft survey', () => {
+	assert.match(core('contrib', 'chat', 'browser', 'chat.shared.contribution.ts'), /const novaAgentMaxRequests = 100;[^]*default: novaAgentMaxRequests, \/\/ NOVA/);
+	const loop = copilot('src', 'extension', 'intents', 'node', 'toolCallingLoop.ts');
+	assert.match(loop, /message: 'Nova Agent has been working on this problem for a while\./);
+	assert.equal(loop.includes("message: 'Copilot has been working"), false);
+	const survey = copilot('src', 'platform', 'survey', 'vscode', 'surveyServiceImpl.ts');
+	assert.match(survey, /const novaPromptsSurvey = false as boolean;/);
+	assert.match(survey, /private async promptSurvey\([^)]*\): Promise<void> \{\s*if \(!novaPromptsSurvey\) \{\s*return;/);
 });

@@ -21,6 +21,9 @@ import { Disposable } from '../../../util/vs/base/common/lifecycle';
 import { IInstantiationService } from '../../../util/vs/platform/instantiation/common/instantiation';
 
 
+// NOVA: see _resolveUtilityFamily
+const novaUtilityFallsBackToFirstUserModel = true as boolean;
+
 // Keep in sync with `BYOKUtilityModelDefault` in `src/vs/workbench/contrib/chat/common/constants.ts` and the `chat.byokUtilityModelDefault` enum in `chat.shared.contribution.ts`.
 const enum BYOKUtilityModelDefault {
 	None = 'none',
@@ -195,6 +198,12 @@ export class ProductionEndpointProvider extends Disposable implements IEndpointP
 		const override = await this._resolveUtilityOverride(family);
 		if (override) {
 			return override;
+		}
+
+		// NOVA: before the first chat request there is no main agent model yet (commit message, titles, rename...),
+		// and Nova has no Copilot utility model to fall back to: use the first model the user added
+		if (!this._mainAgentBYOKModel && novaUtilityFallsBackToFirstUserModel) {
+			this._mainAgentBYOKModel = (await lm.selectChatModels()).find(model => model.vendor !== 'copilot');
 		}
 
 		if (this._mainAgentBYOKModel) {

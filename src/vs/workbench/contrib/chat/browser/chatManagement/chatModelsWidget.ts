@@ -167,6 +167,9 @@ export function getModelHoverContent(model: ILanguageModel): MarkdownString {
 	return markdown;
 }
 
+// NOVA: no "GitHub Copilot" sign-in entry in Add Models; Nova never signs in to Copilot
+const novaOffersCopilotSignIn = false as boolean;
+
 /**
  * Pure helper for building the dropdown actions shown by the **Add Models** button.
  *
@@ -1658,7 +1661,7 @@ export class ChatModelsWidget extends Disposable {
 			configurableVendors,
 			supportsAddingModels,
 			vendor => this.addModelsForVendor(vendor),
-			this.defaultAccountResolved && this.defaultAccountService.currentDefaultAccount === null
+			novaOffersCopilotSignIn && this.defaultAccountResolved && this.defaultAccountService.currentDefaultAccount === null // NOVA
 				? () => this.commandService.executeCommand(CHAT_SETUP_ACTION_ID)
 				: undefined,
 		);

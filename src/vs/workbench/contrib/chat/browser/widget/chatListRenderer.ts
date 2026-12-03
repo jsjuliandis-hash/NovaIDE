@@ -140,6 +140,7 @@ import { AgentSessionProviders, isAgentHostTarget } from '../agentSessions/agent
 const $ = dom.$;
 
 const COPILOT_USERNAME = 'GitHub Copilot';
+const NOVA_AGENT_USERNAME = 'Nova Agent'; // NOVA: fullName of the built-in agent (extensions/copilot), hidden like Copilot's
 const WORKING_CAUGHT_UP_DEBOUNCE_MS = 750;
 const DEFAULT_CHAT_ITEM_HORIZONTAL_PADDING = 40;
 
@@ -672,7 +673,7 @@ const mostRecentResponseClassName = 'chat-most-recent-response';
 
 export function shouldHideChatUserIdentity(username: string, sessionResource: URI, isResponse: boolean, isSessionsWindow: boolean, isSystemInitiatedRequest: boolean): boolean {
 	const sessionType = getChatSessionType(sessionResource);
-	return username === COPILOT_USERNAME ||
+	return username === COPILOT_USERNAME || username === NOVA_AGENT_USERNAME || // NOVA
 		(isResponse && isAgentHostCopilotSessionType(sessionType)) ||
 		isSessionsWindow ||
 		isSystemInitiatedRequest;

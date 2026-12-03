@@ -49,7 +49,7 @@ import { IMarker, IMarkerService, MarkerSeverity } from '../../../../../platform
 import { ChatSetupController } from './chatSetupController.js';
 import { ChatGlobalPerfMark, markChatGlobal } from '../../common/chatPerf.js';
 import { ChatSetupAnonymous, ChatSetupSource, ChatSetupStep, IChatSetupResult, maybeEnableAuthExtension, refreshTokens } from './chatSetup.js';
-import { ChatSetup } from './chatSetupRunner.js';
+import { novaRunChatSetup } from './chatSetupRunner.js'; // NOVA
 import { chatViewsWelcomeRegistry } from '../viewsWelcome/chatViewsWelcome.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
@@ -175,7 +175,8 @@ export class SetupAgent extends Disposable implements IChatAgentImplementation {
 		return { agent, disposable: disposables };
 	}
 
-	private static readonly SETUP_NEEDED_MESSAGE = new MarkdownString(localize('settingUpCopilotNeeded', "You need to set up GitHub Copilot and be signed in to use Chat."));
+	// NOVA: no GitHub Copilot sign-in in Nova; the Nova Agent needs a model the user adds
+	private static readonly SETUP_NEEDED_MESSAGE = new MarkdownString(localize('nova.chatSetup.modelNeeded', "Add a model to use the Nova Agent: [Manage Language Models](command:workbench.action.chat.manage). A local model or a free OpenRouter model works without a subscription."), { isTrusted: { enabledCommands: ['workbench.action.chat.manage'] } });
 	private static readonly TRUST_NEEDED_MESSAGE = new MarkdownString(localize('trustNeeded', "You need to trust this workspace to use Chat."));
 
 	private static readonly CHAT_RETRY_COMMAND_ID = 'workbench.action.chat.retrySetup';
@@ -703,7 +704,7 @@ export class SetupAgent extends Disposable implements IChatAgentImplementation {
 
 		let result: IChatSetupResult | undefined = undefined;
 		try {
-			result = await ChatSetup.getInstance(this.instantiationService, this.context, this.controller).run({
+			result = await novaRunChatSetup(this.instantiationService, this.context, this.controller, { // NOVA
 				telemetrySource: ChatSetupSource.Chat,
 				disableChatViewReveal: true, 																				// we are already in a chat context
 				forceAnonymous: this.chatEntitlementService.anonymous ? ChatSetupAnonymous.EnabledWithoutDialog : undefined	// only enable anonymous selectively
@@ -881,7 +882,7 @@ export class AINewSymbolNamesProvider {
 
 	async provideNewSymbolNames(model: ITextModel, range: IRange, triggerKind: NewSymbolNameTriggerKind, token: CancellationToken): Promise<NewSymbolName[] | undefined> {
 		await this.instantiationService.invokeFunction(accessor => {
-			return ChatSetup.getInstance(this.instantiationService, this.context, this.controller).run({
+			return novaRunChatSetup(this.instantiationService, this.context, this.controller, { // NOVA
 				telemetrySource: ChatSetupSource.InlineRename,
 				forceAnonymous: this.chatEntitlementService.anonymous ? ChatSetupAnonymous.EnabledWithDialog : undefined
 			});

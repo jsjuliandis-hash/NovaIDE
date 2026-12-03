@@ -49,5 +49,6 @@ node_modules/@github/copilot/sharp/**
 !package.nls.*.json
 !telemetry.json
 !l10n/bundle.l10n.*.json
+!i18n/*.i18n.json
 !ThirdPartyNotices.txt
 !LICENSE.txt
