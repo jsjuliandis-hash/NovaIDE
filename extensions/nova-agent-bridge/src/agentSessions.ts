@@ -43,6 +43,8 @@ export interface AgentDefinition {
 	readonly defaultVendor?: string;
 	/** What the `usage` of a prompt result means for this agent (see contextAccounting.ts); unset when not measured. */
 	readonly usageSemantics?: UsageSemantics;
+	/** Optional alternative connection factory (e.g. Claude Code interactive PTY runtime). Returns undefined to use default ACP. */
+	readonly startConnection?: (cwd: string | undefined, env: Record<string, string>, handlers: AcpRequestHandlers) => Promise<AgentConnectionStart> | undefined;
 }
 
 interface SessionState {
@@ -260,8 +262,15 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 			const command = config.get<string>('command') || this.agent.defaultCommand;
 			const args = config.get<string[]>('args') ?? [...this.agent.defaultArgs];
 			const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-			this.log.info(`[${this.agent.label}] starting ${command} ${args.join(' ')}`);
-			const started: Promise<AgentConnectionStart> = this.readAgentEnv().then(env => AcpConnection.start(command, args, cwd, env, this.createHandlers(), this.log));
+			const handlers = this.createHandlers();
+			const started: Promise<AgentConnectionStart> = this.readAgentEnv().then(env => {
+				const custom = this.agent.startConnection?.(cwd, env, handlers);
+				if (custom) {
+					return custom;
+				}
+				this.log.info(`[${this.agent.label}] starting ${command} ${args.join(' ')}`);
+				return AcpConnection.start(command, args, cwd, env, handlers, this.log);
+			});
 			const connection = started.then(({ connection, authMethods, imagePrompts }) => {
 				this.authMethods = authMethods;
 				this.imagePrompts = imagePrompts;
@@ -1081,10 +1090,16 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		return true;
 	}
 
-	private restart(): void {
+	/** Disposes the active connection and forgets live sessions (e.g. after exit or transport switch). */
+	restart(clearConfigOptions = false): void {
 		void this.connection?.then(c => c.dispose(), () => undefined);
 		this.connection = undefined;
 		this.spareSession = undefined;
+		if (clearConfigOptions) {
+			this.configOptions = undefined;
+			this.commands = [];
+			this.commandsChanged.fire();
+		}
 		for (const state of this.sessions.values()) {
 			state.acpSessionId = undefined;
 			state.appliedOptions.clear();

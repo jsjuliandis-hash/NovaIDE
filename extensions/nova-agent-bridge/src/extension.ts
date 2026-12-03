@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { AgentDefinition, AgentSessionProvider, clearChatAndAnnounceSummary } from './agentSessions';
+import { ClaudePtyRuntime } from './claudePty/claudePtyRuntime';
 import { migrateOldAgentData, PERSONA_FILE_NAME, personaContent, promptsFolder, writeIfMissing } from './nativeAgent/novaAgentFeatures';
 import { NovaSchedules } from './nativeAgent/novaSchedules';
 import { remotePermissions, type INovaAgentRemoteApi } from './remotePermissions';
@@ -82,11 +83,32 @@ export function activate(context: vscode.ExtensionContext): INovaAgentBridgeApi 
 	const metrics = new RecentMetrics();
 	const providers = new Map<string, AgentSessionProvider>();
 	const store = new SummaryStore(context.globalStorageUri);
-	for (const agent of AGENTS) {
+	const claudePtyRuntime = new ClaudePtyRuntime(context.globalStorageUri.fsPath, log);
+	for (const baseAgent of AGENTS) {
+		const agent: AgentDefinition = baseAgent.type === 'nova-claude-code'
+			? {
+				...baseAgent,
+				startConnection: (cwd, env, handlers) => {
+					const transport = vscode.workspace.getConfiguration('nova.agents.claudeCode').get<string>('transport', 'acp');
+					return transport === 'interactive-pty' ? claudePtyRuntime.start(cwd, env, handlers) : undefined;
+				}
+			}
+			: baseAgent;
 		const provider = new AgentSessionProvider(agent, context.secrets, log, metrics, store);
 		context.subscriptions.push(provider);
 		providers.set(agent.type, provider);
 	}
+	context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+		if (
+			event.affectsConfiguration('nova.agents.claudeCode.transport')
+			|| event.affectsConfiguration('nova.agents.claudeCode.cliCommand')
+			|| event.affectsConfiguration('nova.agents.claudeCode.extraArgs')
+		) {
+			const transport = vscode.workspace.getConfiguration('nova.agents.claudeCode').get<string>('transport', 'acp');
+			log.info(`[Claude Code] transport configuration changed (transport=${transport}); restarting provider`);
+			providers.get('nova-claude-code')?.restart(true);
+		}
+	}));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.resumeSaved', () => resumeSaved(store, providers)));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.showLog', () => log.show()));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.exportMetrics', () => exportMetrics(metrics)));

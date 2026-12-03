@@ -7,6 +7,13 @@
 
 import type { AcpAuthMethod, AcpSessionUpdate } from './acp';
 
+/** RPC/agent error carrying an optional numeric code (e.g. -32000 for authentication required) and extra details. */
+export class AcpError extends Error {
+	constructor(message: string, readonly code: number | undefined, readonly data: unknown) {
+		super(message);
+	}
+}
+
 /** A listener registration that can be undone (matches vscode.Disposable). */
 export interface AgentDisposable {
 	dispose(): void;

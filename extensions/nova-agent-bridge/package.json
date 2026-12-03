@@ -285,6 +285,32 @@
           ],
           "description": "%configuration.opencode.args%"
         },
+        "nova.agents.claudeCode.transport": {
+          "type": "string",
+          "enum": [
+            "acp",
+            "interactive-pty"
+          ],
+          "enumDescriptions": [
+            "%configuration.claudeCode.transport.acp%",
+            "%configuration.claudeCode.transport.interactivePty%"
+          ],
+          "default": "acp",
+          "description": "%configuration.claudeCode.transport%"
+        },
+        "nova.agents.claudeCode.cliCommand": {
+          "type": "string",
+          "default": "claude",
+          "description": "%configuration.claudeCode.cliCommand%"
+        },
+        "nova.agents.claudeCode.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "%configuration.claudeCode.extraArgs%"
+        },
         "nova.agents.claudeCode.command": {
           "type": "string",
           "default": "npx",

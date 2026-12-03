@@ -6,7 +6,8 @@
 
 import { ChildProcess, spawn } from 'child_process';
 import * as vscode from 'vscode';
-import type { AgentConnection, AgentConnectionStart } from './agentConnection';
+import { AcpError, type AgentConnection, type AgentConnectionStart } from './agentConnection';
+export { AcpError } from './agentConnection';
 import { AcpTerminals } from './acpTerminals';
 
 /**
@@ -109,12 +110,6 @@ export interface AcpAuthMethod {
 	readonly name: string;
 	readonly description?: string;
 	readonly _meta?: { readonly 'api-key'?: { readonly provider?: string } };
-}
-
-export class AcpError extends Error {
-	constructor(message: string, readonly code: number | undefined, readonly data: unknown) {
-		super(message);
-	}
 }
 
 interface PendingRequest {

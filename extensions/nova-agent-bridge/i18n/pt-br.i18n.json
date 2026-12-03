@@ -20,6 +20,11 @@
 			"chatSessions.gemini.description": "Google Gemini CLI rodando em segundo plano (--acp)",
 			"chatSessions.gemini.welcomeMessage": "Converse com o Gemini CLI. No primeiro uso, entre com o Google ou uma chave de API do Gemini.",
 			"chatSessions.gemini.inputPlaceholder": "Peça ao Gemini para criar, corrigir ou explicar algo",
+			"configuration.claudeCode.transport": "Como a Nova IDE conversa com o Claude Code. Trocar reinicia o provedor do Claude Code.",
+			"configuration.claudeCode.transport.acp": "Adaptador Agent Client Protocol (@agentclientprotocol/claude-agent-acp).",
+			"configuration.claudeCode.transport.interactivePty": "Claude Code interativo real via PTY, lendo o JSONL da sessão e hooks HTTP locais (entrypoint: cli).",
+			"configuration.claudeCode.cliCommand": "Executável da CLI do Claude Code usado quando nova.agents.claudeCode.transport está em interactive-pty.",
+			"configuration.claudeCode.extraArgs": "Argumentos extras da CLI passados ao Claude Code quando nova.agents.claudeCode.transport está em interactive-pty.",
 			"configuration.claudeCode.command": "Comando usado para iniciar o adaptador ACP do Claude Code.",
 			"configuration.claudeCode.args": "Argumentos do comando do adaptador ACP do Claude Code.",
 			"configuration.codex.command": "Comando usado para iniciar o adaptador ACP do Codex.",
@@ -201,7 +206,11 @@
 			"finished": "concluída",
 			"Tasks run in a new Nova Agent tab while Nova IDE is open; each run writes a report.": "As tarefas rodam numa aba nova do Nova Agent enquanto a Nova IDE está aberta; cada execução grava um relatório.",
 			"Agent (edits files; terminal commands still ask)": "Agente (edita arquivos; comandos de terminal ainda pedem)",
-			"The persona applies to the next message of every Nova Agent chat.": "A persona vale a partir da próxima mensagem de todos os chats do Nova Agent."
+			"The persona applies to the next message of every Nova Agent chat.": "A persona vale a partir da próxima mensagem de todos os chats do Nova Agent.",
+			"Trust Folder": "Confiar na Pasta",
+			"Cancel": "Cancelar",
+			"Claude Code is asking whether you trust the files in \"{0}\". Allow Claude Code to access this folder?": "O Claude Code está perguntando se você confia nos arquivos em \"{0}\". Permitir que o Claude Code acesse esta pasta?",
+			"Could not load bundled node-pty from Nova IDE ({0}){1}. You can switch \"nova.agents.claudeCode.transport\" back to \"acp\".": "Não foi possível carregar o node-pty embutido na Nova IDE ({0}){1}. Você pode voltar \"nova.agents.claudeCode.transport\" para \"acp\"."
 		}
 	}
 }

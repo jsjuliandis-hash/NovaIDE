@@ -1,0 +1,92 @@
+/*---------------------------------------------------------------------------------------------
+ *  Nova IDE — nova-agent-bridge
+ *  Thin VS Code adapter for `ClaudePtyConnection`: loads Electron's bundled `node-pty` from
+ *  `vscode.env.appRoot` (works in both dev and ASAR-packaged builds), reads Claude Code PTY
+ *  settings, and shows an explicit confirmation dialog for pre-hook Trust Folder prompts.
+ *-------------------------------------------------------------------------------------------*/
+
+import * as fs from 'fs';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import type { AcpRequestHandlers } from '../acp';
+import type { AgentConnectionStart } from '../agentConnection';
+import { ClaudePtyConnection } from './claudePtyConnection';
+import type { PtyHandle, PtySpawner, PtySpawnOptions } from './claudePtyTypes';
+
+interface NodePtyModule {
+	spawn(file: string, args: string[], options: PtySpawnOptions): PtyHandle;
+}
+
+/**
+ * Resolves and loads `node-pty` bundled with Nova IDE (no extra native binary in the extension).
+ * Checks `node_modules.asar.unpacked/node-pty` first (packaged installer), then `node_modules/node-pty` (dev).
+ */
+export function loadBundledNodePty(appRoot: string): NodePtyModule {
+	const candidates = [
+		path.join(appRoot, 'node_modules.asar.unpacked', 'node-pty'),
+		path.join(appRoot, 'node_modules', 'node-pty'),
+	];
+	let lastError: unknown;
+	for (const candidate of candidates) {
+		if (!fs.existsSync(candidate)) {
+			continue;
+		}
+		try {
+			// Dynamic require resolved from Electron's own appRoot so the native ABI always matches.
+			// eslint-disable-next-line local/code-no-dynamic-import
+			const mod = require(candidate) as NodePtyModule;
+			if (mod && typeof mod.spawn === 'function') {
+				return mod;
+			}
+		} catch (error) {
+			lastError = error;
+		}
+	}
+	const detail = lastError instanceof Error ? ` (${lastError.message})` : '';
+	throw new Error(vscode.l10n.t(
+		'Could not load bundled node-pty from Nova IDE ({0}){1}. You can switch "nova.agents.claudeCode.transport" back to "acp".',
+		candidates.join(', '),
+		detail,
+	));
+}
+
+export class ClaudePtyRuntime {
+	constructor(
+		private readonly storageDir: string,
+		private readonly log: vscode.LogOutputChannel,
+	) { }
+
+	async start(cwd: string | undefined, env: Record<string, string>, handlers: AcpRequestHandlers): Promise<AgentConnectionStart> {
+		const config = vscode.workspace.getConfiguration('nova.agents.claudeCode');
+		const cliCommand = config.get<string>('cliCommand', 'claude') || 'claude';
+		const extraArgs = config.get<string[]>('extraArgs', []);
+
+		const nodePty = loadBundledNodePty(vscode.env.appRoot);
+		const spawner: PtySpawner = (file, args, options) => nodePty.spawn(file, args, options);
+
+		this.log.info(`[Claude Code] starting interactive PTY transport (${cliCommand})`);
+		return ClaudePtyConnection.start({
+			cliCommand,
+			extraArgs,
+			cwd,
+			env,
+			storageDir: this.storageDir,
+			handlers,
+			log: this.log,
+			spawner,
+			confirmTrustFolder: folder => this.confirmTrustFolder(folder),
+		});
+	}
+
+	private async confirmTrustFolder(folder: string): Promise<boolean> {
+		const allow = vscode.l10n.t('Trust Folder');
+		const reject = vscode.l10n.t('Cancel');
+		const picked = await vscode.window.showWarningMessage(
+			vscode.l10n.t('Claude Code is asking whether you trust the files in "{0}". Allow Claude Code to access this folder?', folder),
+			{ modal: true },
+			allow,
+			reject,
+		);
+		return picked === allow;
+	}
+}
