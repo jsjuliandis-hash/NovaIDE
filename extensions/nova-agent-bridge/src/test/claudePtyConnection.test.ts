@@ -421,3 +421,71 @@ test('ClaudePtyConnection: pre-hook Trust Folder confirmation and unauthenticate
 		fs.rmSync(tmpDir, { recursive: true, force: true });
 	}
 });
+
+test('ClaudePtyConnection: pre-hook Bypass Permissions warning is confirmed in the IDE and answered', async () => {
+	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-pty-bypass-test-'));
+	const spawns: FakeSpawnRecord[] = [];
+	let bypassAnswer = false;
+	let bypassAsks = 0;
+	// Text as Claude Code renders it in the PTY (spaces collapsed by cursor moves).
+	const warning = 'WARNING:ClaudeCoderunninginBypassPermissionsmode\nInBypassPermissionsmode,ClaudeCodewillnotaskforyourapproval\n> 1. No, exit\n2. Yes, I accept';
+
+	const started = await ClaudePtyConnection.start({
+		cliCommand: 'claude',
+		cwd: tmpDir,
+		storageDir: path.join(tmpDir, 'storage'),
+		handlers: defaultHandlers(),
+		log: noopLog,
+		pasteSubmitDelayMs: 5,
+		readySettleDelayMs: 5,
+		confirmBypassPermissions: async () => {
+			bypassAsks++;
+			return bypassAnswer;
+		},
+		spawner: (file, args, options) => {
+			const handle = new FakePtyHandle();
+			spawns.push({ file, args, options, handle });
+			return handle;
+		},
+	});
+	const conn = started.connection as ClaudePtyConnection;
+
+	try {
+		// 1. Declined: Escape (No, exit) and startup rejects right away instead of timing out
+		const s1 = await conn.request<AcpNewSessionResult>('session/new', { cwd: tmpDir, mcpServers: [] });
+		await conn.request('session/set_mode', { sessionId: s1.sessionId, modeId: 'bypassPermissions' });
+		const p1 = conn.request<AcpPromptResult>('session/prompt', { sessionId: s1.sessionId, prompt: [{ type: 'text', text: 'hi' }] });
+		await new Promise(r => setTimeout(r, 15));
+		assert.ok(spawns[0].args.join(' ').includes('--permission-mode bypassPermissions'));
+		spawns[0].handle.emitData(warning);
+		await assert.rejects(p1, /Bypass Permissions mode was not accepted/);
+		assert.strictEqual(spawns[0].handle.written.join(''), '\x1b');
+
+		// 2. Accepted: Ctrl+N moves to "Yes, I accept", then Enter
+		bypassAnswer = true;
+		const s2 = await conn.request<AcpNewSessionResult>('session/new', { cwd: tmpDir, mcpServers: [] });
+		await conn.request('session/set_mode', { sessionId: s2.sessionId, modeId: 'bypassPermissions' });
+		const p2 = conn.request<AcpPromptResult>('session/prompt', { sessionId: s2.sessionId, prompt: [{ type: 'text', text: 'hi' }] });
+		p2.catch(() => undefined);
+		await new Promise(r => setTimeout(r, 15));
+		const acceptSpawn = spawns[spawns.length - 1].handle;
+		acceptSpawn.emitData(warning);
+		await new Promise(r => setTimeout(r, 80));
+		assert.strictEqual(acceptSpawn.written.join(''), '\x0e\r');
+		assert.strictEqual(bypassAsks, 2);
+
+		// 3. Once accepted, a later warning on the same connection is answered without asking again
+		const s3 = await conn.request<AcpNewSessionResult>('session/new', { cwd: tmpDir, mcpServers: [] });
+		const p3 = conn.request<AcpPromptResult>('session/prompt', { sessionId: s3.sessionId, prompt: [{ type: 'text', text: 'hi' }] });
+		p3.catch(() => undefined);
+		await new Promise(r => setTimeout(r, 15));
+		const againSpawn = spawns[spawns.length - 1].handle;
+		againSpawn.emitData(warning);
+		await new Promise(r => setTimeout(r, 80));
+		assert.strictEqual(againSpawn.written.join(''), '\x0e\r');
+		assert.strictEqual(bypassAsks, 2);
+	} finally {
+		conn.dispose();
+		fs.rmSync(tmpDir, { recursive: true, force: true });
+	}
+});

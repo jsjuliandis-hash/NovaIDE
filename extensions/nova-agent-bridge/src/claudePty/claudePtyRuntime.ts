@@ -81,7 +81,20 @@ export class ClaudePtyRuntime {
 			log: this.log,
 			spawner,
 			confirmTrustFolder: folder => this.confirmTrustFolder(folder),
+			confirmBypassPermissions: () => this.confirmBypassPermissions(),
 		});
+	}
+
+	private async confirmBypassPermissions(): Promise<boolean> {
+		const accept = vscode.l10n.t('Accept');
+		const reject = vscode.l10n.t('Cancel');
+		const picked = await vscode.window.showWarningMessage(
+			vscode.l10n.t('Claude Code is running in Bypass Permissions mode: it will not ask before running commands or editing files. Accept the risk? Claude Code remembers this choice.'),
+			{ modal: true },
+			accept,
+			reject,
+		);
+		return picked === accept;
 	}
 
 	private async confirmTrustFolder(folder: string): Promise<boolean> {

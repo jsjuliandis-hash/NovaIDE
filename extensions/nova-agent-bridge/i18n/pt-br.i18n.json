@@ -208,6 +208,8 @@
 			"Agent (edits files; terminal commands still ask)": "Agente (edita arquivos; comandos de terminal ainda pedem)",
 			"The persona applies to the next message of every Nova Agent chat.": "A persona vale a partir da próxima mensagem de todos os chats do Nova Agent.",
 			"Trust Folder": "Confiar na Pasta",
+			"Accept": "Aceitar",
+			"Claude Code is running in Bypass Permissions mode: it will not ask before running commands or editing files. Accept the risk? Claude Code remembers this choice.": "O Claude Code está no modo Bypass Permissions: ele não vai pedir confirmação antes de rodar comandos ou editar arquivos. Aceitar o risco? O Claude Code guarda esta escolha.",
 			"Cancel": "Cancelar",
 			"Claude Code is asking whether you trust the files in \"{0}\". Allow Claude Code to access this folder?": "O Claude Code está perguntando se você confia nos arquivos em \"{0}\". Permitir que o Claude Code acesse esta pasta?",
 			"Could not load bundled node-pty from Nova IDE ({0}){1}. You can switch \"nova.agents.claudeCode.transport\" back to \"acp\".": "Não foi possível carregar o node-pty embutido na Nova IDE ({0}){1}. Você pode voltar \"nova.agents.claudeCode.transport\" para \"acp\"."

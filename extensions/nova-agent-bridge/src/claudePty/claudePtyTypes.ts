@@ -156,6 +156,8 @@ export interface ClaudeJsonlEntry {
 
 /** Confirmation handler when Claude Code shows a pre-hook Trust Folder prompt in the PTY. */
 export type TrustFolderHandler = (cwd: string) => Promise<boolean>;
+/** Asks the user to accept Claude Code's Bypass Permissions warning; `true` accepts. */
+export type BypassPermissionsHandler = () => Promise<boolean>;
 
 /** Standard permission options passed to `handlers.requestPermission`. */
 export const CLAUDE_PERMISSION_OPTIONS: readonly AcpPermissionOption[] = [
@@ -173,6 +175,7 @@ export interface ClaudePtyConnectionOptions {
 	readonly log: ClaudePtyLogger;
 	readonly spawner: PtySpawner;
 	readonly confirmTrustFolder?: TrustFolderHandler;
+	readonly confirmBypassPermissions?: BypassPermissionsHandler;
 	/** Executable used to run the tiny SessionStart relay script (defaults to process.execPath). */
 	readonly nodeExecutable?: string;
 	/** Whether `nodeExecutable` is Electron (needs ELECTRON_RUN_AS_NODE=1). */

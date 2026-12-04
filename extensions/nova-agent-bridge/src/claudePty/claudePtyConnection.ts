@@ -65,6 +65,7 @@ export function defaultClaudeConfigOptions(): readonly AcpConfigOption[] {
 			currentValue: 'default',
 			options: [
 				{ value: 'default', name: 'Ask', description: 'Ask before editing files or running commands' },
+				{ value: 'auto', name: 'Auto', description: 'Claude Code approves safe actions by itself and asks only for risky ones' },
 				{ value: 'acceptEdits', name: 'Accept Edits', description: 'Auto-approve file edits; commands still ask' },
 				{ value: 'plan', name: 'Plan', description: 'Read-only planning mode' },
 				{ value: 'bypassPermissions', name: 'Bypass Permissions', description: 'Approve all tool calls without asking' },
@@ -145,6 +146,8 @@ export class ClaudePtyConnection implements AgentConnection {
 	private readonly sessions = new Map<string, PtySessionRecord>();
 	private readonly attachmentRootDir: string;
 	private alive = true;
+	/** Set once the user accepts the Bypass Permissions warning, so respawns of this connection do not ask again. */
+	private bypassPermissionsAccepted = false;
 
 	private constructor(private readonly options: ClaudePtyConnectionOptions) {
 		this.hookServer = new ClaudeHookServer({
@@ -446,6 +449,9 @@ export class ClaudePtyConnection implements AgentConnection {
 					onTrustPrompt: () => {
 						void this.handleTrustPrompt(session);
 					},
+					onBypassPermissionsPrompt: () => {
+						void this.handleBypassPermissionsPrompt(session);
+					},
 					onAuthRequired: snippet => {
 						this.options.log.warn(`[Claude PTY] session ${session.sessionId}: authentication required`);
 						const authError = new AcpError('Claude Code is not signed in.', -32000, { details: snippet });
@@ -531,6 +537,41 @@ export class ClaudePtyConnection implements AgentConnection {
 			session.startupSettler = undefined;
 			this.stopPtyOnly(session);
 			settler?.reject(new Error(`Claude Code did not start because folder "${session.cwd}" was not trusted.`));
+		}
+	}
+
+	/**
+	 * Claude Code shows a "running in Bypass Permissions mode" warning before `SessionStart` until
+	 * the user accepts it once (it then remembers the choice). Without an answer the session hangs
+	 * until the startup timeout, so the IDE asks the user and answers the TUI for them.
+	 */
+	private async handleBypassPermissionsPrompt(session: PtySessionRecord): Promise<void> {
+		let accepted = this.bypassPermissionsAccepted;
+		if (!accepted) {
+			try {
+				if (this.options.confirmBypassPermissions) {
+					accepted = await this.options.confirmBypassPermissions();
+				}
+			} catch (error) {
+				this.options.log.warn(`[Claude PTY] bypass permissions confirmation failed: ${error instanceof Error ? error.message : String(error)}`);
+				accepted = false;
+			}
+		}
+
+		if (!session.ptyProcess?.isAlive) {
+			return;
+		}
+		if (accepted) {
+			this.bypassPermissionsAccepted = true;
+			this.options.log.info(`[Claude PTY] user accepted Bypass Permissions mode for session ${session.sessionId}`);
+			session.ptyProcess.respondBypassPermissionsPrompt(true);
+		} else {
+			this.options.log.info(`[Claude PTY] user declined Bypass Permissions mode for session ${session.sessionId}`);
+			session.ptyProcess.respondBypassPermissionsPrompt(false);
+			const settler = session.startupSettler;
+			session.startupSettler = undefined;
+			this.stopPtyOnly(session);
+			settler?.reject(new Error('Claude Code did not start because Bypass Permissions mode was not accepted. Choose another mode or accept the warning.'));
 		}
 	}
 

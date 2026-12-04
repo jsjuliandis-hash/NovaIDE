@@ -36,14 +36,17 @@ export interface ClaudeSpawnSpec {
 
 export interface ClaudePtyProcessCallbacks {
 	onTrustPrompt(): void;
+	/** Pre-hook "WARNING: Claude Code running in Bypass Permissions mode" screen (No, exit / Yes, I accept). */
+	onBypassPermissionsPrompt(): void;
 	onAuthRequired(snippet: string): void;
 	onTuiReady(): void;
 	onExit(exitCode: number, signal?: number): void;
 }
 
 const TRUST_PROMPT_RE = /do you trust the files|trust the files in this folder|yes,?\s*i trust this folder|is this a project you created or one you trust|quick safety check[\s\S]{0,120}trust|yes,itrustthisfolder|isthisaprojectyoucreatedoroneyoutrust/i;
+const BYPASS_PROMPT_RE = /running in bypass permissions mode|runninginbypasspermissionsmode/i;
 const AUTH_PROMPT_RE = /select login method|claude account with subscription|anthropic console account|not logged in|please log in|sign in to claude|run `claude login`/i;
-const TUI_READY_RE = /for shortcuts|manual mode on|accept edits on|plan mode on|bypass permissions on|❯\s*$|>\s*Try "/im;
+const TUI_READY_RE = /for shortcuts|manual mode on|auto mode on|accept edits on|plan mode on|bypass permissions on|❯\s*$|>\s*Try "/im;
 
 const BRACKETED_PASTE_START = '\x1b[200~';
 const BRACKETED_PASTE_END = '\x1b[201~';
@@ -150,18 +153,26 @@ export class ClaudePtyProcess {
 	private ptyTail = '';
 	private exited = false;
 	private trustReported = false;
+	private bypassReported = false;
 	private authReported = false;
 	private tuiReadyReported = false;
 	private sessionStarted = false;
 	private readonly disposables: { dispose(): void }[] = [];
+	// Plain fields instead of parameter properties, so `build/nova/tests` can load this file with Node's type stripping.
+	private readonly callbacks: ClaudePtyProcessCallbacks;
+	private readonly log: ClaudePtyLogger;
+	private readonly pasteSubmitDelayMs: number;
 
 	constructor(
 		spec: ClaudeSpawnSpec,
 		spawner: PtySpawner,
-		private readonly callbacks: ClaudePtyProcessCallbacks,
-		private readonly log: ClaudePtyLogger,
-		private readonly pasteSubmitDelayMs = 250,
+		callbacks: ClaudePtyProcessCallbacks,
+		log: ClaudePtyLogger,
+		pasteSubmitDelayMs = 250,
 	) {
+		this.callbacks = callbacks;
+		this.log = log;
+		this.pasteSubmitDelayMs = pasteSubmitDelayMs;
 		const resolved = resolveClaudeCliCommand(spec.cliCommand);
 		const cliArgs = buildClaudeCliArgs(spec);
 
@@ -219,7 +230,22 @@ export class ClaudePtyProcess {
 		if (this.exited) {
 			return;
 		}
-		if (!trust) {
+		this.answerNoYesSelect(trust);
+	}
+
+	/**
+	 * Answers the pre-hook Bypass Permissions warning. It is the same Select as the trust screen
+	 * (row 1 "No, exit", row 2 "Yes, I accept", focus on No), so the same keys apply.
+	 */
+	respondBypassPermissionsPrompt(accept: boolean): void {
+		if (this.exited) {
+			return;
+		}
+		this.answerNoYesSelect(accept);
+	}
+
+	private answerNoYesSelect(yes: boolean): void {
+		if (!yes) {
 			this.handle.write(TRUST_DECLINE);
 			return;
 		}
@@ -324,6 +350,12 @@ export class ClaudePtyProcess {
 				this.trustReported = true;
 				this.log.info('[Claude PTY] detected pre-hook Trust Folder prompt');
 				this.callbacks.onTrustPrompt();
+				return;
+			}
+			if (!this.bypassReported && (BYPASS_PROMPT_RE.test(this.ptyTail) || BYPASS_PROMPT_RE.test(flatTail))) {
+				this.bypassReported = true;
+				this.log.info('[Claude PTY] detected pre-hook Bypass Permissions warning');
+				this.callbacks.onBypassPermissionsPrompt();
 				return;
 			}
 			if (!this.authReported && AUTH_PROMPT_RE.test(this.ptyTail)) {
