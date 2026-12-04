@@ -20,7 +20,7 @@
 	"chatSessions.gemini.inputPlaceholder": "Ask Gemini to build, fix or explain something",
 	"configuration.claudeCode.transport": "How Nova IDE talks to Claude Code. Switching restarts the Claude Code provider.",
 	"configuration.claudeCode.transport.acp": "Agent Client Protocol adapter (@agentclientprotocol/claude-agent-acp).",
-	"configuration.claudeCode.transport.interactivePty": "Interactive Claude Code CLI over a PTY, reading the session JSONL transcript and local HTTP hooks (entrypoint: cli).",
+	"configuration.claudeCode.transport.interactivePty": "The real interactive Claude Code CLI, running in a Nova IDE terminal (minimized in the terminal list) that you can also type in; the chat drives the same session through the bridge, and what you type in the terminal shows up in the chat too.",
 	"configuration.claudeCode.cliCommand": "Claude Code CLI executable used when nova.agents.claudeCode.transport is set to interactive-pty.",
 	"configuration.claudeCode.extraArgs": "Extra CLI arguments passed to Claude Code when nova.agents.claudeCode.transport is set to interactive-pty.",
 	"configuration.claudeCode.command": "Command used to start the Claude Code ACP adapter.",

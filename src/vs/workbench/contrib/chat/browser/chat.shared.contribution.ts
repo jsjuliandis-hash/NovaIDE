@@ -427,7 +427,7 @@ configurationRegistry.registerConfiguration({
 		},
 		[NovaDictationSettingId.PushToTalk]: {
 			type: 'boolean',
-			default: false,
+			default: true, // NOVA: hold the shortcut to talk and release to send, from the first use
 			markdownDescription: nls.localize('nova.dictation.pushToTalk', "Push to talk. When on, hold the dictation shortcut (`Alt+Q` in the chat input) to record and release it to send the message straight to the chat. A quick tap records nothing. When off, tap the shortcut to start and stop dictation."),
 		},
 		[NovaDictationSettingId.GroqModel]: {
@@ -457,7 +457,7 @@ configurationRegistry.registerConfiguration({
 		},
 		'nova.tts.autoSpeak': {
 			type: 'boolean',
-			default: true, // NOVA: the agent talks from the first answer (Edge, Thalita), each tab can turn it off
+			default: false, // NOVA: reading answers aloud is turned on per tab (Read Aloud button); off by default since 04/12/2026
 			markdownDescription: nls.localize('nova.tts.autoSpeak', "Default for chat tabs where you did not choose yet: read new answers aloud automatically. Each chat tab has its own toggle in the chat input, and the answers of different tabs never talk over each other."),
 		},
 		'nova.tts.speed': {

@@ -300,6 +300,7 @@ test('ClaudePtyConnection: cancellation sends Escape and resolves cancelled; two
 		log: noopLog,
 		pasteSubmitDelayMs: 5,
 		readySettleDelayMs: 5,
+		tailPollIntervalMs: 20,
 		cancelFallbackMs: 60,
 		spawner: (file, args, options) => {
 			const handle = new FakePtyHandle();
@@ -335,6 +336,9 @@ test('ClaudePtyConnection: cancellation sends Escape and resolves cancelled; two
 		await new Promise(r => setTimeout(r, 40));
 
 		// Cancel s1 without firing Stop — fallback Escape + Ctrl+C resolves cancelled
+		// (Claude Code took s1's prompt: it is in the transcript, so cancelling interrupts with Escape.)
+		fs.appendFileSync(t1, JSON.stringify({ type: 'user', uuid: 's1-u1', message: { role: 'user', content: 'Task 1' } }) + '\n', 'utf8');
+		await new Promise(r => setTimeout(r, 80));
 		conn.notify('session/cancel', { sessionId: s1.sessionId });
 		const res1 = await p1;
 		assert.strictEqual(res1.stopReason, 'cancelled');
@@ -487,5 +491,153 @@ test('ClaudePtyConnection: pre-hook Bypass Permissions warning is confirmed in t
 	} finally {
 		conn.dispose();
 		fs.rmSync(tmpDir, { recursive: true, force: true });
+	}
+});
+
+/** A connection with one started session (SessionStart already answered) and its empty transcript. */
+async function startedSession(tmpPrefix: string, extra: { submitCheckMs?: number; cancelFallbackMs?: number } = {}) {
+	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix));
+	const spawns: FakeSpawnRecord[] = [];
+	const started = await ClaudePtyConnection.start({
+		cliCommand: 'claude',
+		cwd: tmpDir,
+		storageDir: path.join(tmpDir, 'storage'),
+		handlers: defaultHandlers(),
+		log: noopLog,
+		pasteSubmitDelayMs: 5,
+		readySettleDelayMs: 5,
+		tailPollIntervalMs: 20,
+		...extra,
+		spawner: (file, args, options) => {
+			const handle = new FakePtyHandle();
+			spawns.push({ file, args, options, handle });
+			return handle;
+		},
+	});
+	const conn = started.connection as ClaudePtyConnection;
+	const created = await conn.request<AcpNewSessionResult>('session/new', { cwd: tmpDir, mcpServers: [] });
+	const transcript = path.join(tmpDir, `${created.sessionId}.jsonl`);
+	fs.writeFileSync(transcript, '', 'utf8');
+	const append = (entry: object) => fs.appendFileSync(transcript, JSON.stringify(entry) + '\n', 'utf8');
+	const startHook = () => postHook(conn.hookBaseUrl, '/hooks/session-start', conn.hookAuthToken, { session_id: created.sessionId, transcript_path: transcript });
+	const stopHook = () => postHook(conn.hookBaseUrl, '/hooks/stop', conn.hookAuthToken, { session_id: created.sessionId, transcript_path: transcript });
+	const cleanup = () => {
+		conn.dispose();
+		fs.rmSync(tmpDir, { recursive: true, force: true });
+	};
+	return { conn, sessionId: created.sessionId, spawns, append, startHook, stopHook, cleanup };
+}
+
+test('ClaudePtyConnection: an Enter the TUI swallowed is pressed again, and a prompt that never arrives fails the turn instead of hanging', async () => {
+	const s = await startedSession('nova-pty-submit-test-', { submitCheckMs: 100 });
+	try {
+		// 1. Never in the transcript: Enter again twice, then the turn fails and Ctrl+C clears the input box.
+		const lost = s.conn.request<AcpPromptResult>('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: 'lost prompt' }] });
+		await new Promise(r => setTimeout(r, 20));
+		await s.startHook();
+		await assert.rejects(lost, /did not receive the message/);
+		const keys = s.spawns[0].handle.written.filter(w => w === '\r' || w === '\x03');
+		assert.deepStrictEqual(keys, ['\r', '\r', '\r', '\x03']);
+
+		// 2. In the transcript after the second Enter: the watch stops and the turn ends normally on Stop.
+		const handle = s.spawns[0].handle;
+		handle.written.length = 0;
+		const late = s.conn.request<AcpPromptResult>('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: 'late prompt' }] });
+		await new Promise(r => setTimeout(r, 150));
+		s.append({ type: 'user', uuid: 'u-late', message: { role: 'user', content: 'late prompt' } });
+		await new Promise(r => setTimeout(r, 300));
+		const enters = handle.written.filter(w => w === '\r').length;
+		assert.strictEqual(enters, 2, 'one Enter from the paste and one retry, then no more');
+		assert.strictEqual(handle.written.includes('\x03'), false);
+		s.append({ type: 'assistant', uuid: 'a-late', message: { id: 'm-late', stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] } });
+		await s.stopHook();
+		assert.strictEqual((await late).stopReason, 'end_turn');
+	} finally {
+		s.cleanup();
+	}
+});
+
+test('ClaudePtyConnection: cancelling before Claude Code took the prompt clears the input box with Ctrl+C; after, the interrupt notice ends the turn', async () => {
+	const s = await startedSession('nova-pty-cancel2-test-', { cancelFallbackMs: 1000 });
+	try {
+		// 1. Not taken yet: Ctrl+C only, no Escape, cancelled right away.
+		const early = s.conn.request<AcpPromptResult>('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: 'first' }] });
+		await new Promise(r => setTimeout(r, 20));
+		await s.startHook();
+		await new Promise(r => setTimeout(r, 40));
+		s.conn.notify('session/cancel', { sessionId: s.sessionId });
+		assert.strictEqual((await early).stopReason, 'cancelled');
+		const handle = s.spawns[0].handle;
+		assert.strictEqual(handle.written.includes('\x1b'), false);
+		assert.strictEqual(handle.written.at(-1), '\x03');
+
+		// 2. Taken: Escape, and the "[Request interrupted by user]" entry ends the turn long before the 1 s fallback.
+		handle.written.length = 0;
+		const running = s.conn.request<AcpPromptResult>('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: 'second' }] });
+		await new Promise(r => setTimeout(r, 30));
+		s.append({ type: 'user', uuid: 'u2', message: { role: 'user', content: 'second' } });
+		await new Promise(r => setTimeout(r, 80));
+		const cancelledAt = Date.now();
+		s.conn.notify('session/cancel', { sessionId: s.sessionId });
+		s.append({ type: 'user', uuid: 'u3', rowSource: 'harness', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] } });
+		assert.strictEqual((await running).stopReason, 'cancelled');
+		assert.ok(Date.now() - cancelledAt < 700, 'ended by the interrupt notice, not by the fallback');
+		assert.deepStrictEqual(handle.written.filter(w => w === '\x1b' || w === '\x03'), ['\x1b']);
+	} finally {
+		s.cleanup();
+	}
+});
+
+test('ClaudePtyConnection: a prompt typed in the terminal is reported, buffered and streamed to the chat request that mirrors it', async () => {
+	const s = await startedSession('nova-pty-external-test-');
+	const external: { sessionId: string; text: string }[] = [];
+	s.conn.onDidStartExternalTurn(e => external.push(e));
+	const texts: string[] = [];
+	s.conn.onDidUpdate(({ update }) => {
+		if (update.sessionUpdate === 'agent_message_chunk' && update.content?.text) {
+			texts.push(update.content.text);
+		}
+	});
+	try {
+		// A first chat turn starts the PTY and the transcript tail.
+		const first = s.conn.request<AcpPromptResult>('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: 'from chat' }] });
+		await new Promise(r => setTimeout(r, 20));
+		await s.startHook();
+		await new Promise(r => setTimeout(r, 30));
+		s.append({ type: 'user', uuid: 'c1', message: { role: 'user', content: 'from chat' } });
+		s.append({ type: 'assistant', uuid: 'c2', message: { id: 'mc', stop_reason: 'end_turn', content: [{ type: 'text', text: 'chat answer' }] } });
+		await s.stopHook();
+		await first;
+
+		// Typed in the terminal: reported; tool results, interrupt notices and local commands are not prompts.
+		s.append({ type: 'user', uuid: 'x0', message: { role: 'user', content: '<command-name>/cost</command-name>' } });
+		s.append({ type: 'user', uuid: 'x1', message: { role: 'user', content: 'from the terminal' } });
+		s.append({ type: 'assistant', uuid: 'x2', message: { id: 'mx', content: [{ type: 'text', text: 'terminal answer, part 1' }] } });
+		await new Promise(r => setTimeout(r, 120));
+		assert.deepStrictEqual(external, [{ sessionId: s.sessionId, text: 'from the terminal' }]);
+		assert.deepStrictEqual(texts, ['chat answer'], 'nothing of the terminal turn is shown before a chat request attaches');
+
+		// A chat prompt meanwhile is refused with a clear reason.
+		await assert.rejects(s.conn.request('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: 'x' }] }), /typed in its terminal/);
+
+		// The mirroring request gets the buffered part, then the rest, and the result on Stop.
+		const mirrored = s.conn.request<AcpPromptResult>('session/await_external_turn', { sessionId: s.sessionId });
+		await new Promise(r => setTimeout(r, 10));
+		assert.deepStrictEqual(texts, ['chat answer', 'terminal answer, part 1']);
+		s.append({ type: 'assistant', uuid: 'x3', message: { id: 'mx2', stop_reason: 'end_turn', content: [{ type: 'text', text: 'part 2' }] } });
+		await new Promise(r => setTimeout(r, 80));
+		await s.stopHook();
+		assert.strictEqual((await mirrored).stopReason, 'end_turn');
+		assert.deepStrictEqual(texts, ['chat answer', 'terminal answer, part 1', 'part 2']);
+
+		// A short terminal turn that ended before the chat attached is still replayed whole.
+		s.append({ type: 'user', uuid: 'y1', message: { role: 'user', content: 'quick one' } });
+		s.append({ type: 'assistant', uuid: 'y2', message: { id: 'my', stop_reason: 'end_turn', content: [{ type: 'text', text: 'quick answer' }] } });
+		await new Promise(r => setTimeout(r, 80));
+		await s.stopHook();
+		assert.strictEqual((await s.conn.request<AcpPromptResult>('session/await_external_turn', { sessionId: s.sessionId })).stopReason, 'end_turn');
+		assert.deepStrictEqual(texts.at(-1), 'quick answer');
+	} finally {
+		s.cleanup();
 	}
 });

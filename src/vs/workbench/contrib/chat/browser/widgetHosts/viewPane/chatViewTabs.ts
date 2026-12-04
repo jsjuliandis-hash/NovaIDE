@@ -1021,6 +1021,31 @@ registerAction2(class extends Action2 {
 	}
 });
 
+// NOVA: nova-agent-bridge puts a prompt the user typed in an agent's terminal (Claude Code over PTY) in the chat of
+// that session, as the user's message; the bridge then streams the answer the agent is already writing into it.
+// Sent through the chat service, so it does not switch the visible tab; the session's own agent receives it.
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: 'workbench.action.chat.nova.sendToSession', title: localize2('nova.sendToSession', "Send to a Chat Session"), f1: false });
+	}
+	async run(accessor: ServicesAccessor, resource?: UriComponents | string, text?: string): Promise<boolean> {
+		if (!resource || typeof text !== 'string' || !text.trim()) {
+			return false;
+		}
+		const sessionResource = typeof resource === 'string' ? URI.parse(resource) : URI.revive(resource);
+		const chatService = accessor.get(IChatService);
+		if (!chatService.getSession(sessionResource)) {
+			return false;
+		}
+		const result = await chatService.sendRequest(sessionResource, text, {
+			location: ChatAgentLocation.Chat,
+			agentIdSilent: getChatSessionType(sessionResource),
+			noCommandDetection: true,
+		});
+		return result.kind !== 'rejected';
+	}
+});
+
 registerAction2(class extends Action2 {
 	constructor() {
 		super({ id: 'workbench.action.chat.nova.remote.activate', title: localize2('nova.remote.activate', "Show a Chat Tab from Nova Remote"), f1: false });

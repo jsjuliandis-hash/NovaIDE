@@ -22,7 +22,7 @@
 			"chatSessions.gemini.inputPlaceholder": "Peça ao Gemini para criar, corrigir ou explicar algo",
 			"configuration.claudeCode.transport": "Como a Nova IDE conversa com o Claude Code. Trocar reinicia o provedor do Claude Code.",
 			"configuration.claudeCode.transport.acp": "Adaptador Agent Client Protocol (@agentclientprotocol/claude-agent-acp).",
-			"configuration.claudeCode.transport.interactivePty": "Claude Code interativo real via PTY, lendo o JSONL da sessão e hooks HTTP locais (entrypoint: cli).",
+			"configuration.claudeCode.transport.interactivePty": "O Claude Code interativo de verdade, rodando num terminal da Nova IDE (minimizado na lista de terminais) em que você também pode digitar; o chat conduz a mesma sessão pela ponte, e o que você digita no terminal aparece no chat também.",
 			"configuration.claudeCode.cliCommand": "Executável da CLI do Claude Code usado quando nova.agents.claudeCode.transport está em interactive-pty.",
 			"configuration.claudeCode.extraArgs": "Argumentos extras da CLI passados ao Claude Code quando nova.agents.claudeCode.transport está em interactive-pty.",
 			"configuration.claudeCode.command": "Comando usado para iniciar o adaptador ACP do Claude Code.",
@@ -212,7 +212,8 @@
 			"Claude Code is running in Bypass Permissions mode: it will not ask before running commands or editing files. Accept the risk? Claude Code remembers this choice.": "O Claude Code está no modo Bypass Permissions: ele não vai pedir confirmação antes de rodar comandos ou editar arquivos. Aceitar o risco? O Claude Code guarda esta escolha.",
 			"Cancel": "Cancelar",
 			"Claude Code is asking whether you trust the files in \"{0}\". Allow Claude Code to access this folder?": "O Claude Code está perguntando se você confia nos arquivos em \"{0}\". Permitir que o Claude Code acesse esta pasta?",
-			"Could not load bundled node-pty from Nova IDE ({0}){1}. You can switch \"nova.agents.claudeCode.transport\" back to \"acp\".": "Não foi possível carregar o node-pty embutido na Nova IDE ({0}){1}. Você pode voltar \"nova.agents.claudeCode.transport\" para \"acp\"."
+			"Could not load bundled node-pty from Nova IDE ({0}){1}. You can switch \"nova.agents.claudeCode.transport\" back to \"acp\".": "Não foi possível carregar o node-pty embutido na Nova IDE ({0}){1}. Você pode voltar \"nova.agents.claudeCode.transport\" para \"acp\".",
+			"[Claude Code ended (exit code {0}). The next chat message starts it again.]": "[O Claude Code terminou (código de saída {0}). A próxima mensagem do chat o inicia de novo.]"
 		}
 	}
 }

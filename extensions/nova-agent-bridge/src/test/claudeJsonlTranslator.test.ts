@@ -221,3 +221,11 @@ test('JsonlFileTailer reads incremental appends and handles partial line writes 
 		fs.rmSync(tmpDir, { recursive: true, force: true });
 	}
 });
+
+test('ClaudeJsonlTranslator skips the "No response requested." filler of --resume but keeps other synthetic answers', () => {
+	const translator = new ClaudeJsonlTranslator();
+	translator.beginTurn();
+	const filler = translator.processEntry({ type: 'assistant', uuid: 'f1', message: { id: 'm-f', model: '<synthetic>', stop_reason: 'stop_sequence', content: [{ type: 'text', text: 'No response requested.' }] } });
+	const apiError = translator.processEntry({ type: 'assistant', uuid: 'f2', message: { id: 'm-e', model: '<synthetic>', stop_reason: 'stop_sequence', content: [{ type: 'text', text: 'API Error: Connection refused' }] } });
+	assert.deepStrictEqual({ filler, hasStop: translator.hasFinalStopReason(), apiError: apiError.map(u => u.sessionUpdate) }, { filler: [], hasStop: true, apiError: ['agent_message_chunk'] });
+});

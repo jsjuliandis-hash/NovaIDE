@@ -18,7 +18,7 @@ import { SummaryStore } from './summaryStore';
 const AGENTS: readonly AgentDefinition[] = [
 	{
 		type: 'nova-opencode',
-		label: 'OpenCode',
+		label: 'OpenCode CLI',
 		settingsSection: 'nova.agents.opencode',
 		defaultCommand: 'opencode',
 		defaultArgs: ['acp'],
@@ -35,7 +35,9 @@ const AGENTS: readonly AgentDefinition[] = [
 		loginHint: 'claude',
 		icon: 'nova-logo-claude-code',
 		defaultVendor: 'anthropic',
-		usageSemantics: 'request-sum'
+		usageSemantics: 'request-sum',
+		// Claude Code decides by itself what is safe and asks only for risky actions; the user can still pick another mode.
+		defaultOptions: { mode: 'auto' }
 	},
 	{
 		type: 'nova-codex',
@@ -84,6 +86,7 @@ export function activate(context: vscode.ExtensionContext): INovaAgentBridgeApi 
 	const providers = new Map<string, AgentSessionProvider>();
 	const store = new SummaryStore(context.globalStorageUri);
 	const claudePtyRuntime = new ClaudePtyRuntime(context.globalStorageUri.fsPath, log);
+	context.subscriptions.push(claudePtyRuntime);
 	for (const baseAgent of AGENTS) {
 		const agent: AgentDefinition = baseAgent.type === 'nova-claude-code'
 			? {

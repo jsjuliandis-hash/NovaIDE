@@ -65,7 +65,10 @@ export class ChatProgressContentPart extends Disposable implements IChatContentP
 
 		const followingContent = context.content.slice(context.contentIndex + 1);
 		this.showSpinner = forceShowSpinner ?? shouldShowSpinner(followingContent, context.element);
-		this.isHidden = forceShowMessage !== true && followingContent.some(part => part.kind !== 'progressMessage');
+		// NOVA: a request stopped before anything came after this step ("Connecting to Claude Code…") left it on screen
+		// as if it were still happening; the canceled response hides it like it hides a step that later content replaced.
+		const staleAfterCancel = isResponseVM(context.element) && context.element.isCanceled && followingContent.length === 0;
+		this.isHidden = forceShowMessage !== true && (staleAfterCancel || followingContent.some(part => part.kind !== 'progressMessage'));
 		if (this.isHidden) {
 			// Placeholder, don't show the progress message
 			this.domNode = $('');

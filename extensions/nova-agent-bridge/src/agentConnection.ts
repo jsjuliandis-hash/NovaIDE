@@ -29,6 +29,11 @@ export type AgentEvent<T> = (listener: (e: T) => unknown, thisArgs?: unknown, di
 export interface AgentConnection extends AgentDisposable {
 	readonly onDidUpdate: AgentEvent<{ sessionId: string; update: AcpSessionUpdate }>;
 	readonly onDidExit: AgentEvent<number | null>;
+	/**
+	 * Only for agents whose session is also open in a terminal (Claude Code over PTY): the user typed a prompt there.
+	 * `session/await_external_turn` then streams that turn's updates and returns its result, like `session/prompt`.
+	 */
+	readonly onDidStartExternalTurn?: AgentEvent<{ sessionId: string; text: string }>;
 	readonly isAlive: boolean;
 	request<T>(method: string, params: unknown): Promise<T>;
 	notify(method: string, params: unknown): void;

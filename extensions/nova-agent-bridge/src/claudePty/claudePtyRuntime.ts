@@ -11,6 +11,7 @@ import * as vscode from 'vscode';
 import type { AcpRequestHandlers } from '../acp';
 import type { AgentConnectionStart } from '../agentConnection';
 import { ClaudePtyConnection } from './claudePtyConnection';
+import { ClaudeTerminalHost } from './claudePtyTerminal';
 import type { PtyHandle, PtySpawner, PtySpawnOptions } from './claudePtyTypes';
 
 interface NodePtyModule {
@@ -56,11 +57,18 @@ export function loadBundledNodePty(appRoot: string): NodePtyModule {
 	));
 }
 
-export class ClaudePtyRuntime {
+export class ClaudePtyRuntime implements vscode.Disposable {
+	/** Each Claude Code session runs in a Nova IDE terminal too, so the user can also talk to it there. */
+	private readonly terminals = new ClaudeTerminalHost();
+
 	constructor(
 		private readonly storageDir: string,
 		private readonly log: vscode.LogOutputChannel,
 	) { }
+
+	dispose(): void {
+		this.terminals.dispose();
+	}
 
 	async start(cwd: string | undefined, env: Record<string, string>, handlers: AcpRequestHandlers): Promise<AgentConnectionStart> {
 		const config = vscode.workspace.getConfiguration('nova.agents.claudeCode');
@@ -68,7 +76,7 @@ export class ClaudePtyRuntime {
 		const extraArgs = config.get<string[]>('extraArgs', []);
 
 		const nodePty = loadBundledNodePty(vscode.env.appRoot);
-		const spawner: PtySpawner = (file, args, options) => nodePty.spawn(file, args, options);
+		const spawner: PtySpawner = this.terminals.wrap((file, args, options) => nodePty.spawn(file, args, options));
 
 		this.log.info(`[Claude Code] starting interactive PTY transport (${cliCommand})`);
 		return ClaudePtyConnection.start({
@@ -86,25 +94,22 @@ export class ClaudePtyRuntime {
 	}
 
 	private async confirmBypassPermissions(): Promise<boolean> {
+		// A modal dialog has its own Cancel button: passing another one showed "Cancel" twice.
 		const accept = vscode.l10n.t('Accept');
-		const reject = vscode.l10n.t('Cancel');
 		const picked = await vscode.window.showWarningMessage(
 			vscode.l10n.t('Claude Code is running in Bypass Permissions mode: it will not ask before running commands or editing files. Accept the risk? Claude Code remembers this choice.'),
 			{ modal: true },
 			accept,
-			reject,
 		);
 		return picked === accept;
 	}
 
 	private async confirmTrustFolder(folder: string): Promise<boolean> {
 		const allow = vscode.l10n.t('Trust Folder');
-		const reject = vscode.l10n.t('Cancel');
 		const picked = await vscode.window.showWarningMessage(
 			vscode.l10n.t('Claude Code is asking whether you trust the files in "{0}". Allow Claude Code to access this folder?', folder),
 			{ modal: true },
 			allow,
-			reject,
 		);
 		return picked === allow;
 	}

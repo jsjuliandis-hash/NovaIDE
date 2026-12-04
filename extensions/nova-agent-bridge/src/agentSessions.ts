@@ -45,6 +45,11 @@ export interface AgentDefinition {
 	readonly usageSemantics?: UsageSemantics;
 	/** Optional alternative connection factory (e.g. Claude Code interactive PTY runtime). Returns undefined to use default ACP. */
 	readonly startConnection?: (cwd: string | undefined, env: Record<string, string>, handlers: AcpRequestHandlers) => Promise<AgentConnectionStart> | undefined;
+	/**
+	 * Picker choices a new chat of this agent starts with instead of the agent's own default, by picker category
+	 * (`model`, `mode`, `thought_level`), e.g. `{ mode: 'auto' }`. Ignored when the agent does not offer that value.
+	 */
+	readonly defaultOptions?: Readonly<Record<string, string>>;
 }
 
 interface SessionState {
@@ -60,7 +65,12 @@ interface SessionState {
 	pendingSummary?: string;
 	/** The "compacting would not help" notice was already shown in this tab. */
 	fixedPartNoticeShown?: boolean;
+	/** A prompt typed in the agent's terminal, being put in this chat; the request that carries it only shows the answer. */
+	pendingMirror?: { readonly text: string; readonly at: number };
 }
+
+/** How long the chat request that mirrors a prompt typed in the terminal may take to arrive. */
+const MIRROR_WINDOW_MS = 15_000;
 
 /** One `session/prompt` that ran to the end: the agent's result and the text it wrote. */
 interface PromptRun {
@@ -279,6 +289,7 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 						this.setCommands(update.availableCommands);
 					}
 				});
+				connection.onDidStartExternalTurn?.(({ sessionId, text }) => void this.mirrorExternalTurn(sessionId, text));
 				connection.onDidExit(() => {
 					// Sessions live inside the process; forget them so the next request starts over.
 					if (this.connection === pending) {
@@ -376,12 +387,14 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 			if (!option) {
 				continue;
 			}
+			const novaDefault = this.agent.defaultOptions?.[slot.category];
+			const defaultValue = novaDefault && option.options!.some(o => o.value === novaDefault) ? novaDefault : option.currentValue;
 			const items: vscode.ChatSessionProviderOptionItem[] = option.options!.map(o => ({
 				id: o.value,
 				name: o.name,
 				description: o.description,
 				icon: slot.category === 'model' ? vendorIcon(o.value, o.name, this.agent.defaultVendor) : undefined,
-				default: o.value === option.currentValue
+				default: o.value === defaultValue
 			}));
 			const appliedValue = applied?.get(option.id);
 			const previousSelection = previous?.groups.find(g => g.id === option.id)?.selected;
@@ -415,6 +428,14 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 				? vscode.l10n.t('_Summary #{0} "{1}" is now in the context of this conversation. It goes to {2} together with your first message._', queued.code, queued.title, this.agent.label)
 				: vscode.l10n.t('_No saved summary is waiting for this conversation._'));
 			return {};
+		}
+
+		const mirror = state.pendingMirror;
+		if (mirror) {
+			state.pendingMirror = undefined;
+			if (Date.now() - mirror.at <= MIRROR_WINDOW_MS) {
+				return this.showExternalTurn(state, request, stream, token);
+			}
 		}
 
 		state.item.status = vscode.ChatSessionStatus.InProgress;
@@ -514,6 +535,51 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 	}
 
 	/**
+	 * The user typed a prompt in the agent's terminal (Claude Code over PTY): put it in the chat tab of that session as
+	 * the user's message. The request it creates does not send anything to the agent (see {@link showExternalTurn}).
+	 */
+	private async mirrorExternalTurn(acpSessionId: string, text: string): Promise<void> {
+		const state = [...this.sessions.values()].find(s => s.acpSessionId === acpSessionId);
+		if (!state) {
+			this.log.info(`[${this.agent.label}] prompt typed in the terminal of session ${acpSessionId}, which no chat tab shows`);
+			return;
+		}
+		state.pendingMirror = { text, at: Date.now() };
+		try {
+			const sent = await vscode.commands.executeCommand<boolean>('workbench.action.chat.nova.sendToSession', state.item.resource, text);
+			if (!sent) {
+				state.pendingMirror = undefined;
+				this.log.warn(`[${this.agent.label}] could not put the prompt typed in the terminal in the chat of session ${acpSessionId}`);
+			}
+		} catch (error) {
+			state.pendingMirror = undefined;
+			this.log.warn(`[${this.agent.label}] could not mirror the prompt typed in the terminal: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	/** The chat request that mirrors a prompt typed in the terminal: streams the answer the agent is already writing. */
+	private async showExternalTurn(state: SessionState, request: vscode.ChatRequest, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<vscode.ChatResult> {
+		state.item.status = vscode.ChatSessionStatus.InProgress;
+		state.item.timing = { created: state.item.timing?.created ?? Date.now(), lastRequestStarted: Date.now() };
+		this.controller.items.add(state.item);
+		try {
+			const connection = await this.getConnection();
+			await this.runPrompt(connection, state, [], stream, token, {
+				kind: 'message',
+				render: true,
+				external: true,
+				shape: { messageChars: request.prompt.length, manualChars: 0, attachments: 0 }
+			});
+			this.showContextNotes(state, stream);
+			this.finish(state, vscode.ChatSessionStatus.Completed);
+			return {};
+		} catch (error) {
+			this.finish(state, vscode.ChatSessionStatus.Failed);
+			return this.reportError(error, stream);
+		}
+	}
+
+	/**
 	 * Sends one prompt to the tab's agent session and waits for the end of the turn. With `render`, the answer is
 	 * streamed into the chat; without it (summaries, compacts) the agent's text is only collected. Every run is
 	 * measured and added to the tab's context accounting, even when it fails.
@@ -523,6 +589,8 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		readonly render: boolean;
 		readonly shape: { readonly messageChars: number; readonly manualChars: number; readonly summaryChars?: number; readonly attachments: number };
 		readonly modelChange?: string;
+		/** The turn was started in the agent's terminal: attach to it instead of sending `prompt`. */
+		readonly external?: boolean;
 	}): Promise<PromptRun> {
 		const acpSessionId = state.acpSessionId!;
 		const startedAt = Date.now();
@@ -567,10 +635,12 @@ export class AgentSessionProvider implements vscode.ChatSessionContentProvider, 
 		let result: AcpPromptResult | undefined;
 		try {
 			let attempt = 0;
-			result = await this.withAuthentication(() => {
-				metrics.recordAttempt(attempt++ > 0);
-				return connection.request<AcpPromptResult>('session/prompt', { sessionId: acpSessionId, prompt });
-			});
+			result = options.external
+				? await connection.request<AcpPromptResult>('session/await_external_turn', { sessionId: acpSessionId })
+				: await this.withAuthentication(() => {
+					metrics.recordAttempt(attempt++ > 0);
+					return connection.request<AcpPromptResult>('session/prompt', { sessionId: acpSessionId, prompt });
+				});
 			this.log.info(`[${this.agent.label}] response${options.kind === 'message' ? '' : ` (${options.kind})`}: first update after ${firstUpdateAt ? firstUpdateAt - startedAt : '?'} ms, finished after ${Date.now() - startedAt} ms, stopReason ${result.stopReason}, prompt ${JSON.stringify(prompt).length} characters, result ${JSON.stringify(result)}`);
 			if (options.render) {
 				for (const file of editedFiles) {

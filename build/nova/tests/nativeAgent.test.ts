@@ -280,9 +280,10 @@ test('"Nova" routes over the free models and is the default of a new native chat
 	assert.match(sections, /appendNovaFreeModels\(context\); \/\/ NOVA/);
 });
 
-test('answers are read aloud from the start, with the Edge voice Thalita', () => {
+test('answers are read with the Edge voice Thalita; automatic reading is off and push to talk on by default (04/12/2026)', () => {
 	const settings = core('contrib', 'chat', 'browser', 'chat.shared.contribution.ts');
-	assert.match(settings, /'nova\.tts\.autoSpeak': \{\s*type: 'boolean',\s*default: true,/);
+	assert.match(settings, /'nova\.tts\.autoSpeak': \{\s*type: 'boolean',\s*default: false,/);
+	assert.match(settings, /\[NovaDictationSettingId\.PushToTalk\]: \{\s*type: 'boolean',\s*default: true,/);
 	assert.match(settings, /'nova\.tts\.provider': \{[^}]*?default: 'edge',/);
 	assert.match(settings, /default: 'pt-BR-ThalitaMultilingualNeural',/);
 	assert.match(read('src', 'vs', 'platform', 'novaTts', 'common', 'novaTts.ts'), /edge: 'pt-BR-ThalitaMultilingualNeural',/);

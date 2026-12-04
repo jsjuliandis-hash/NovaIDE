@@ -20,7 +20,7 @@ import type {
 } from '../acp';
 import { AcpError, AgentConnection, AgentConnectionStart, AgentEmitter } from '../agentConnection';
 import { ClaudeHookServer, SessionConfigFiles } from './claudeHookServer';
-import { ClaudeJsonlTranslator, JsonlFileTailer } from './claudeJsonlTranslator';
+import { ClaudeJsonlTranslator, isResumeFiller, JsonlFileTailer } from './claudeJsonlTranslator';
 import { ClaudePtyProcess } from './claudePtyProcess';
 import {
 	AcpMcpServerInput,
@@ -94,10 +94,29 @@ interface ActiveTurn {
 	cancelled: boolean;
 	emittedAssistantText: boolean;
 	settled: boolean;
+	/** Claude Code took the prompt: it is in the transcript, or a hook of this turn fired. */
+	promptAccepted: boolean;
+	/** The paste (and Enter, unless cancelled) was written to the PTY. */
+	pasteDone: boolean;
+	/** The user typed this turn's prompt in the Claude Code terminal, not in the chat. */
+	readonly external: boolean;
+	/** A chat request shows this (external) turn: its updates are fired, not buffered. */
+	attached: boolean;
+	/** Updates of an external turn produced before a chat request attached to it. */
+	readonly buffered: AcpSessionUpdate[];
+	/** Settles with the turn's result, for the chat request that mirrors an external turn. */
+	readonly done: Promise<AcpPromptResult>;
 	cancelTimer1?: ReturnType<typeof setTimeout>;
 	cancelTimer2?: ReturnType<typeof setTimeout>;
 	compactTimer?: ReturnType<typeof setTimeout>;
+	submitTimer?: ReturnType<typeof setTimeout>;
 }
+
+/** Transcript entry types that only exist once Claude Code took a prompt (the other types are session metadata). */
+const TURN_ENTRY_TYPES = new Set(['user', 'assistant', 'system', 'api-request']);
+
+/** The entry Claude Code writes when a turn is interrupted (Escape or Ctrl+C). */
+const INTERRUPTED_MARKER = '[Request interrupted by user';
 
 interface PtySessionRecord {
 	readonly sessionId: string;
@@ -122,6 +141,8 @@ interface PtySessionRecord {
 	} | undefined;
 	tuiReady: boolean;
 	tuiReadyWaiters: (() => void)[];
+	/** An external turn that ended before a chat request attached to it (a short answer); taken by the next attach. */
+	lastExternalTurn: ActiveTurn | undefined;
 }
 
 /** Path form Claude Code uses as the project key in `~/.claude.json` (forward slashes, real casing). */
@@ -141,6 +162,10 @@ export class ClaudePtyConnection implements AgentConnection {
 
 	private readonly onDidExitEmitter = new AgentEmitter<number | null>();
 	readonly onDidExit = this.onDidExitEmitter.event;
+
+	private readonly onDidStartExternalTurnEmitter = new AgentEmitter<{ sessionId: string; text: string }>();
+	/** The user typed a prompt in the session's terminal; `session/await_external_turn` streams its answer. */
+	readonly onDidStartExternalTurn = this.onDidStartExternalTurnEmitter.event;
 
 	private readonly hookServer: ClaudeHookServer;
 	private readonly sessions = new Map<string, PtySessionRecord>();
@@ -200,6 +225,8 @@ export class ClaudePtyConnection implements AgentConnection {
 				return this.handleSessionNew(p) as T;
 			case 'session/prompt':
 				return await this.handleSessionPrompt(p) as T;
+			case 'session/await_external_turn':
+				return await this.handleAwaitExternalTurn(p) as T;
 			case 'session/set_config_option':
 				return this.handleSetConfigOption(p) as T;
 			case 'session/set_model':
@@ -239,6 +266,7 @@ export class ClaudePtyConnection implements AgentConnection {
 		this.onDidExitEmitter.fire(0);
 		this.onDidUpdateEmitter.dispose();
 		this.onDidExitEmitter.dispose();
+		this.onDidStartExternalTurnEmitter.dispose();
 	}
 
 	// --- session lifecycle -------------------------------------------------------------------
@@ -269,6 +297,7 @@ export class ClaudePtyConnection implements AgentConnection {
 			startupSettler: undefined,
 			tuiReady: false,
 			tuiReadyWaiters: [],
+			lastExternalTurn: undefined,
 		};
 		this.sessions.set(sessionId, session);
 		this.options.log.info(`[Claude PTY] registered lazy session ${sessionId} (cwd=${cwd})`);
@@ -327,7 +356,9 @@ export class ClaudePtyConnection implements AgentConnection {
 			throw new Error(`Unknown Claude PTY session: ${sessionId}`);
 		}
 		if (session.activeTurn) {
-			throw new Error(`Session ${sessionId} already has an active prompt turn.`);
+			throw new Error(session.activeTurn.external
+				? 'Claude Code is still answering a message typed in its terminal. Wait for it to finish, or stop it.'
+				: `Session ${sessionId} already has an active prompt turn.`);
 		}
 
 		const blocks = Array.isArray(params.prompt) ? params.prompt as AcpContentBlock[] : [];
@@ -340,24 +371,99 @@ export class ClaudePtyConnection implements AgentConnection {
 
 		const isCompact = /^\/compact(?:\s|$)/i.test(promptText.trim());
 		session.translator.beginTurn();
+		const turn = createTurn(isCompact, false);
+		session.activeTurn = turn;
 
-		return await new Promise<AcpPromptResult>((resolve, reject) => {
-			const turn: ActiveTurn = {
-				isCompact,
-				resolve,
-				reject,
-				cancelled: false,
-				emittedAssistantText: false,
-				settled: false,
-			};
-			session.activeTurn = turn;
-
-			session.ptyProcess!.sendPrompt(promptText).catch(error => {
-				if (!turn.settled) {
-					this.finishTurnWithError(session, turn, error instanceof Error ? error : new Error(String(error)));
-				}
-			});
+		session.ptyProcess!.sendPrompt(promptText, () => turn.cancelled || turn.settled).then(() => {
+			turn.pasteDone = true;
+			if (turn.cancelled && !turn.promptAccepted) {
+				// Cancelled while pasting: Enter was skipped, so clear the pasted text from the input box.
+				session.ptyProcess?.sendCtrlC();
+			} else if (!turn.settled && !turn.cancelled) {
+				this.watchSubmission(session, turn);
+			}
+		}, error => {
+			turn.pasteDone = true;
+			if (!turn.settled) {
+				this.finishTurnWithError(session, turn, error instanceof Error ? error : new Error(String(error)));
+			}
 		});
+		return await turn.done;
+	}
+
+	/**
+	 * The user typed a prompt in the Claude Code terminal (the PTY is shown as a Nova IDE terminal). The turn is
+	 * tracked like a chat turn, so Stop ends it, and its updates wait for the chat request that mirrors it.
+	 */
+	private startExternalTurn(session: PtySessionRecord, text: string): void {
+		this.options.log.info(`[Claude PTY] session ${session.sessionId}: prompt typed in the terminal (${text.length} characters); mirroring it in the chat`);
+		session.translator.beginTurn();
+		const turn = createTurn(false, true);
+		session.activeTurn = turn;
+		// Nobody may ever attach (the chat tab was closed): keep the promise from reporting an unhandled rejection.
+		turn.done.catch(() => undefined);
+		this.onDidStartExternalTurnEmitter.fire({ sessionId: session.sessionId, text });
+	}
+
+	/** `session/await_external_turn`: replays what the terminal turn produced so far, then streams it until it ends. */
+	private async handleAwaitExternalTurn(params: Record<string, unknown>): Promise<AcpPromptResult> {
+		const sessionId = typeof params.sessionId === 'string' ? params.sessionId : '';
+		const session = this.sessions.get(sessionId);
+		const turn = session?.activeTurn?.external ? session.activeTurn : session?.lastExternalTurn;
+		if (!session || !turn) {
+			return { stopReason: 'end_turn' };
+		}
+		session.lastExternalTurn = undefined;
+		if (!turn.attached) {
+			turn.attached = true;
+			for (const update of turn.buffered.splice(0)) {
+				this.onDidUpdateEmitter.fire({ sessionId, update });
+			}
+		}
+		return await turn.done;
+	}
+
+	/**
+	 * Enter can be lost (pressed while the TUI was still busy), leaving the prompt in Claude Code's input box and
+	 * the chat waiting forever. Until the prompt shows up in the transcript: press Enter again after one and two
+	 * periods, and after two more fail the turn, clearing the input box, so the user can send it again.
+	 */
+	private watchSubmission(session: PtySessionRecord, turn: ActiveTurn): void {
+		const periodMs = this.options.submitCheckMs ?? 5000;
+		const sentAt = Date.now();
+		let retries = 0;
+		const check = () => {
+			turn.submitTimer = undefined;
+			session.tailer?.flush();
+			if (turn.settled || turn.cancelled || turn.promptAccepted) {
+				return;
+			}
+			const screen = (session.ptyProcess?.recentOutput ?? '').replace(/\s+/g, ' ').trim().slice(-600);
+			const elapsed = Date.now() - sentAt;
+			if (retries < 2) {
+				retries++;
+				this.options.log.warn(`[Claude PTY] session ${session.sessionId}: the prompt is not in the transcript ${elapsed} ms after Enter; pressing Enter again (${retries}/2). Screen: ${screen}`);
+				session.ptyProcess?.writeRaw('\r');
+				turn.submitTimer = setTimeout(check, retries < 2 ? periodMs : periodMs * 2);
+				return;
+			}
+			this.options.log.error(`[Claude PTY] session ${session.sessionId}: Claude Code did not take the prompt ${elapsed} ms after Enter. Screen: ${screen}`);
+			// Ctrl+C clears what is left in the input box, so the next prompt does not land after it.
+			session.ptyProcess?.sendCtrlC();
+			this.finishTurnWithError(session, turn, new Error('Claude Code did not receive the message (it stayed in its input box). Send it again.'));
+		};
+		turn.submitTimer = setTimeout(check, periodMs);
+	}
+
+	/** Marks the turn's prompt as taken by Claude Code, which ends the submission watch. */
+	private acceptPrompt(turn: ActiveTurn | undefined): void {
+		if (turn && !turn.promptAccepted) {
+			turn.promptAccepted = true;
+			if (turn.submitTimer) {
+				clearTimeout(turn.submitTimer);
+				turn.submitTimer = undefined;
+			}
+		}
 	}
 
 	private handleSessionCancel(sessionId: string): void {
@@ -370,6 +476,16 @@ export class ClaudePtyConnection implements AgentConnection {
 			return;
 		}
 		turn.cancelled = true;
+		if (!turn.promptAccepted) {
+			// Claude Code never started this turn: the prompt is still being pasted or sits in the input box.
+			// Ctrl+C clears it (after the paste, which skips Enter and clears it itself); Escape interrupts nothing here.
+			this.options.log.info(`[Claude PTY] cancelling session ${sessionId} before Claude Code took the prompt; clearing the input box`);
+			if (turn.pasteDone) {
+				session.ptyProcess?.sendCtrlC();
+			}
+			this.finishTurn(session, turn, undefined);
+			return;
+		}
 		this.options.log.info(`[Claude PTY] cancelling active turn on session ${sessionId}`);
 		session.ptyProcess?.sendCancel();
 
@@ -610,10 +726,31 @@ export class ClaudePtyConnection implements AgentConnection {
 	}
 
 	private onTranscriptLine(session: PtySessionRecord, line: string): void {
+		const entry = peekTranscriptEntry(line);
+		if (session.activeTurn && !session.activeTurn.settled) {
+			if (entry && TURN_ENTRY_TYPES.has(entry.type) && !entry.resumeFiller) {
+				this.acceptPrompt(session.activeTurn);
+			}
+			if (session.activeTurn.cancelled && line.includes(INTERRUPTED_MARKER)) {
+				// Claude Code confirmed the interrupt (Stop does not fire for it): end the turn now, before the
+				// fallback sends a second Escape and Ctrl+C to a prompt that is already idle.
+				const turn = session.activeTurn;
+				setTimeout(() => this.finishTurn(session, turn, undefined), 100);
+			}
+		} else if (entry && isTypedPrompt(entry)) {
+			this.startExternalTurn(session, entry.text);
+		}
+
 		const updates = session.translator.processLine(line);
+		const current = session.activeTurn;
 		for (const update of updates) {
-			if (session.activeTurn && update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && update.content.text) {
-				session.activeTurn.emittedAssistantText = true;
+			if (current && update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && update.content.text) {
+				current.emittedAssistantText = true;
+			}
+			if (current?.external && !current.attached) {
+				// Nobody shows this turn yet: keep its updates for the chat request that will mirror it.
+				current.buffered.push(update);
+				continue;
 			}
 			this.onDidUpdateEmitter.fire({ sessionId: session.sessionId, update });
 		}
@@ -645,6 +782,7 @@ export class ClaudePtyConnection implements AgentConnection {
 	}
 
 	private async onPermissionRequestHook(session: PtySessionRecord, payload: ClaudePermissionRequestPayload): Promise<ClaudePermissionDecision> {
+		this.acceptPrompt(session.activeTurn);
 		const toolName = payload.tool_name || 'Tool';
 		const described = describeClaudeTool(toolName, payload.tool_input);
 		this.options.log.info(`[Claude PTY] PermissionRequest hook for ${session.sessionId}: ${toolName} -> ${described.title}`);
@@ -676,6 +814,7 @@ export class ClaudePtyConnection implements AgentConnection {
 		if (!turn || turn.settled) {
 			return;
 		}
+		this.acceptPrompt(turn);
 		this.options.log.trace(`[Claude PTY] Stop hook for ${session.sessionId}`);
 		// Claude Code fires the Stop HTTP hook slightly before asynchronously flushing the final
 		// assistant entry (text + final usage + stop_reason) to the JSONL transcript. Poll briefly
@@ -703,6 +842,9 @@ export class ClaudePtyConnection implements AgentConnection {
 		clearTurnTimers(turn);
 		if (session.activeTurn === turn) {
 			session.activeTurn = undefined;
+		}
+		if (turn.external && !turn.attached) {
+			session.lastExternalTurn = turn;
 		}
 		session.tailer?.flush();
 
@@ -738,6 +880,9 @@ export class ClaudePtyConnection implements AgentConnection {
 		clearTurnTimers(turn);
 		if (session.activeTurn === turn) {
 			session.activeTurn = undefined;
+		}
+		if (turn.external && !turn.attached) {
+			session.lastExternalTurn = turn;
 		}
 		turn.reject(error);
 	}
@@ -917,6 +1062,83 @@ function clearTurnTimers(turn: ActiveTurn): void {
 		clearTimeout(turn.compactTimer);
 		turn.compactTimer = undefined;
 	}
+	if (turn.submitTimer) {
+		clearTimeout(turn.submitTimer);
+		turn.submitTimer = undefined;
+	}
+}
+
+/** A new turn; an external one (typed in the terminal) starts accepted and waits for a chat request to attach. */
+function createTurn(isCompact: boolean, external: boolean): ActiveTurn {
+	let resolve!: (result: AcpPromptResult) => void;
+	let reject!: (error: Error) => void;
+	const done = new Promise<AcpPromptResult>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+	return {
+		isCompact,
+		resolve,
+		reject,
+		done,
+		cancelled: false,
+		emittedAssistantText: false,
+		settled: false,
+		promptAccepted: external,
+		pasteDone: external,
+		external,
+		attached: !external,
+		buffered: [],
+	};
+}
+
+interface TranscriptEntryPeek {
+	readonly type: string;
+	readonly isMeta: boolean;
+	readonly harness: boolean;
+	readonly hasToolResult: boolean;
+	readonly text: string;
+	/** The filler Claude Code writes on `--resume` (see `isResumeFiller`), not a sign that it took the new prompt. */
+	readonly resumeFiller: boolean;
+}
+
+/** The fields of a transcript line that matter before translating it; undefined when it is not JSON. */
+export function peekTranscriptEntry(line: string): TranscriptEntryPeek | undefined {
+	let parsed: { type?: unknown; isMeta?: unknown; rowSource?: unknown; message?: { content?: unknown; model?: unknown } };
+	try {
+		parsed = JSON.parse(line);
+	} catch {
+		return undefined;
+	}
+	if (!parsed || typeof parsed.type !== 'string') {
+		return undefined;
+	}
+	const content = parsed.message?.content;
+	let text = '';
+	let hasToolResult = false;
+	if (typeof content === 'string') {
+		text = content;
+	} else if (Array.isArray(content)) {
+		for (const block of content as { type?: unknown; text?: unknown }[]) {
+			if (block?.type === 'tool_result') {
+				hasToolResult = true;
+			} else if (block?.type === 'text' && typeof block.text === 'string') {
+				text += (text ? '\n' : '') + block.text;
+			}
+		}
+	}
+	const model = typeof parsed.message?.model === 'string' ? parsed.message.model : undefined;
+	const resumeFiller = parsed.type === 'assistant' && isResumeFiller(model, text);
+	return { type: parsed.type, isMeta: parsed.isMeta === true, harness: parsed.rowSource === 'harness', hasToolResult, text, resumeFiller };
+}
+
+/** A prompt the user typed in the Claude Code TUI (not a tool result, an interrupt notice, a local command or a meta line). */
+export function isTypedPrompt(entry: TranscriptEntryPeek): boolean {
+	if (entry.type !== 'user' || entry.isMeta || entry.harness || entry.hasToolResult) {
+		return false;
+	}
+	const text = entry.text.trim();
+	return !!text && !text.startsWith(INTERRUPTED_MARKER) && !/^<(?:command-|local-command-|bash-)/.test(text);
 }
 
 function delay(ms: number): Promise<void> {

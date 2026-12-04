@@ -15,6 +15,15 @@ import { contextWindowForClaudeModel, describeClaudeTool, extractToolResultText 
  * Splits streamed UTF-8 chunks into complete lines without losing a partial line at EOF.
  * Only advances past `\n`; any trailing incomplete line stays buffered until completed.
  */
+/**
+ * The filler answer Claude Code writes on `--resume` when the session ended on a message that got no reply (an
+ * interrupted turn): `model: "<synthetic>"`, text "No response requested.". It is not an answer to the new prompt.
+ * Other synthetic entries (API errors) are real answers and are not matched.
+ */
+export function isResumeFiller(model: string | undefined, text: string): boolean {
+	return model === '<synthetic>' && text.trim() === 'No response requested.';
+}
+
 export class JsonlLineBuffer {
 	private remainder = '';
 
@@ -199,6 +208,9 @@ export class ClaudeJsonlTranslator {
 		}
 
 		if (entry.type === 'assistant' && entry.message) {
+			if (isResumeFiller(entry.message.model, assistantText(entry.message.content))) {
+				return [];
+			}
 			return this.processAssistantEntry(entry);
 		}
 
@@ -601,4 +613,12 @@ export class JsonlFileTailer {
 			this.reading = false;
 		}
 	}
+}
+
+/** The text blocks of an assistant message, joined. */
+function assistantText(content: NonNullable<ClaudeJsonlEntry['message']>['content']): string {
+	if (typeof content === 'string') {
+		return content;
+	}
+	return (content ?? []).map(block => block.type === 'text' && 'text' in block && typeof block.text === 'string' ? block.text : '').join('');
 }

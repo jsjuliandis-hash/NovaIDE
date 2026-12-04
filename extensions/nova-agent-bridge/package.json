@@ -42,10 +42,10 @@
       {
         "type": "nova-opencode",
         "name": "opencode",
-        "displayName": "OpenCode",
+        "displayName": "OpenCode CLI",
         "description": "%chatSessions.opencode.description%",
         "icon": "$(nova-logo-opencode)",
-        "welcomeTitle": "OpenCode",
+        "welcomeTitle": "OpenCode CLI",
         "welcomeMessage": "%chatSessions.opencode.welcomeMessage%",
         "inputPlaceholder": "%chatSessions.opencode.inputPlaceholder%",
         "order": 5,

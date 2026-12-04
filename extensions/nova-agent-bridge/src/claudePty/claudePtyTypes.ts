@@ -192,6 +192,11 @@ export interface ClaudePtyConnectionOptions {
 	readonly tailPollIntervalMs?: number;
 	/** Timeout waiting for Stop after Escape cancellation (ms). */
 	readonly cancelFallbackMs?: number;
+	/**
+	 * How long after Enter the prompt must show up in the transcript (ms, default 5000). Past it Enter is
+	 * pressed again, twice; after another two periods without it the turn fails instead of hanging.
+	 */
+	readonly submitCheckMs?: number;
 	/** Permission HTTP hook timeout in seconds (default 600). */
 	readonly permissionHookTimeoutSec?: number;
 }

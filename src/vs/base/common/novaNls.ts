@@ -18,7 +18,7 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 		},
 		'vs/workbench/contrib/chat/browser/widget/chatWidget': {
 			'nova.chat.chooseProvider.title': 'Escolha um Provedor para Começar',
-			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode, Codex CLI, Gemini CLI, NVIDIA ou OpenRouter (os dois últimos têm modelos gratuitos). Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats do Nova Agent, escolha um modelo na caixa de texto, ou clique ali em **Criar conta grátis** para usar os modelos grátis do OpenRouter.',
+			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode CLI, Codex CLI, Gemini CLI ou Grok CLI. Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats do Nova Agent, escolha um modelo na caixa de texto, ou clique ali em **Criar conta grátis** para usar os modelos grátis do OpenRouter.',
 		},
 		'vs/workbench/contrib/chat/browser/attachments/novaInlineAttachments': {
 			'nova.chat.inlineAttachments': 'Arquivos, pastas, símbolos, trechos de código e elementos do navegador anexados ao chat entram no texto da caixa, no ponto do cursor, com ícone e nome, para você dizer de qual deles cada frase fala. Imagens continuam como miniatura acima do texto. Desligue para mostrar todos os anexos como fichas acima do texto.',

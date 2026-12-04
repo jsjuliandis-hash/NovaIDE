@@ -26,6 +26,8 @@ import { IProgressService } from '../../../../../platform/progress/common/progre
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { isDark } from '../../../../../platform/theme/common/theme.js';
 import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js'; // NOVA
+import { NOVA_CLAUDE_CODE_TRANSPORT_SETTING, novaSessionDisplayName } from './novaSessionDisplayName.js'; // NOVA
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IExtensionService, isProposedApiEnabled } from '../../../../services/extensions/common/extensions.js';
 import { ExtensionsRegistry } from '../../../../services/extensions/common/extensionsRegistry.js';
@@ -372,10 +374,13 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 		@IThemeService private readonly _themeService: IThemeService,
 		@ILabelService private readonly _labelService: ILabelService,
 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
+		@IConfigurationService private readonly _configurationService: IConfigurationService, // NOVA
 	) {
 		super();
 
 		this._hasCanDelegateProvidersKey = ChatContextKeys.hasCanDelegateProviders.bindTo(this._contextKeyService);
+		// NOVA: the session pickers show "Claude Code ACP" or "Claude Code PTY"; switching the transport renames it.
+		this._register(Event.filter(this._configurationService.onDidChangeConfiguration, e => e.affectsConfiguration(NOVA_CLAUDE_CODE_TRANSPORT_SETTING))(() => this._onDidChangeAvailability.fire()));
 
 		this._register(extensionPoint.setHandler(extensions => {
 			for (const ext of extensions) {
@@ -900,6 +905,7 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 	private resolveChatSessionContribution(ext: IRelaxedExtensionDescription | undefined, contribution: IChatSessionsExtensionPoint) {
 		return {
 			...contribution,
+			displayName: novaSessionDisplayName(contribution.type, contribution.displayName, this._configurationService), // NOVA
 			icon: this.resolveIconForCurrentColorTheme(this.getContributionIcon(ext, contribution)),
 		};
 	}

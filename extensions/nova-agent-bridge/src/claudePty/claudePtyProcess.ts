@@ -51,6 +51,22 @@ const TUI_READY_RE = /for shortcuts|manual mode on|auto mode on|accept edits on|
 const BRACKETED_PASTE_START = '\x1b[200~';
 const BRACKETED_PASTE_END = '\x1b[201~';
 const PASTE_CHUNK_SIZE = 4096;
+/** The TUI must be quiet this long after a paste before Enter is pressed. */
+const PASTE_QUIET_MS = 250;
+/** Upper bound of the wait while the TUI shows "Pasting…"; Enter is pressed anyway after it. */
+const PASTE_SETTLE_MAX_MS = 10_000;
+/** Upper bound of the wait for quiet when the TUI keeps printing something else (a spinner, a status line). */
+const PASTE_NOISY_MAX_MS = 1500;
+
+/**
+ * True while Claude Code is still taking in a paste: it shows "Pasting…" and, for a large paste, replaces
+ * it with "[Pasted text #N +M lines]" once it is done. Enter pressed before that is swallowed and the
+ * prompt stays in the input box (03/12/2026: the first prompt after `/nova-save` never reached the agent).
+ */
+export function isStillPasting(screenSincePaste: string): boolean {
+	const pasting = Math.max(screenSincePaste.lastIndexOf('Pasting…'), screenSincePaste.lastIndexOf('Pasting...'));
+	return pasting >= 0 && screenSincePaste.indexOf('Pasted text', pasting) < 0;
+}
 
 /**
  * Trust screen (Claude Code Select, `cancelFirst`, focus on cancel):
@@ -157,6 +173,10 @@ export class ClaudePtyProcess {
 	private authReported = false;
 	private tuiReadyReported = false;
 	private sessionStarted = false;
+	/** When the PTY last printed anything, to tell when the TUI is done reacting to a paste. */
+	private lastDataAt = 0;
+	/** What the TUI printed since the current paste started; undefined outside `sendPrompt`. */
+	private pasteScreen: string | undefined;
 	private readonly disposables: { dispose(): void }[] = [];
 	// Plain fields instead of parameter properties, so `build/nova/tests` can load this file with Node's type stripping.
 	private readonly callbacks: ClaudePtyProcessCallbacks;
@@ -259,32 +279,59 @@ export class ClaudePtyProcess {
 
 	/**
 	 * Sends a (possibly multi-line, large) prompt into the interactive TUI using bracketed paste
-	 * followed by Enter (`\r`), preventing premature submission on newlines.
+	 * followed by Enter (`\r`), preventing premature submission on newlines. Enter waits until the
+	 * TUI has taken the paste in (see {@link isStillPasting}); `isCancelled` skips it when the turn
+	 * was cancelled meanwhile.
 	 */
-	async sendPrompt(text: string): Promise<void> {
+	async sendPrompt(text: string, isCancelled: () => boolean = () => false): Promise<void> {
 		if (this.exited) {
 			throw new Error('Claude Code PTY process is not running.');
 		}
 		const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-		if (normalized.length <= PASTE_CHUNK_SIZE) {
-			this.handle.write(`${BRACKETED_PASTE_START}${normalized}${BRACKETED_PASTE_END}`);
-		} else {
-			this.handle.write(BRACKETED_PASTE_START);
-			for (let offset = 0; offset < normalized.length; offset += PASTE_CHUNK_SIZE) {
-				if (this.exited) {
-					throw new Error('Claude Code PTY process exited while sending prompt.');
+		this.pasteScreen = '';
+		try {
+			if (normalized.length <= PASTE_CHUNK_SIZE) {
+				this.handle.write(`${BRACKETED_PASTE_START}${normalized}${BRACKETED_PASTE_END}`);
+			} else {
+				this.handle.write(BRACKETED_PASTE_START);
+				for (let offset = 0; offset < normalized.length; offset += PASTE_CHUNK_SIZE) {
+					if (this.exited) {
+						throw new Error('Claude Code PTY process exited while sending prompt.');
+					}
+					this.handle.write(normalized.slice(offset, offset + PASTE_CHUNK_SIZE));
+					await delay(15);
 				}
-				this.handle.write(normalized.slice(offset, offset + PASTE_CHUNK_SIZE));
-				await delay(15);
+				this.handle.write(BRACKETED_PASTE_END);
 			}
-			this.handle.write(BRACKETED_PASTE_END);
+			const minDelay = normalized.length > PASTE_CHUNK_SIZE
+				? Math.max(this.pasteSubmitDelayMs, 400)
+				: this.pasteSubmitDelayMs;
+			await this.waitForPasteToSettle(minDelay);
+		} finally {
+			this.pasteScreen = undefined;
 		}
-		const submitDelay = normalized.length > PASTE_CHUNK_SIZE
-			? Math.max(this.pasteSubmitDelayMs, 400)
-			: this.pasteSubmitDelayMs;
-		await delay(submitDelay);
-		if (!this.exited) {
+		if (!this.exited && !isCancelled()) {
 			this.handle.write('\r');
+		}
+	}
+
+	/**
+	 * Waits at least `minDelay`, then while the TUI is still "Pasting…" (at most {@link PASTE_SETTLE_MAX_MS})
+	 * and until it is quiet (at most {@link PASTE_NOISY_MAX_MS}, since a spinner may never stop).
+	 */
+	private async waitForPasteToSettle(minDelay: number): Promise<void> {
+		const started = Date.now();
+		await delay(minDelay);
+		while (!this.exited) {
+			const quiet = Date.now() - this.lastDataAt >= PASTE_QUIET_MS;
+			if (!isStillPasting(this.pasteScreen ?? '') && (quiet || Date.now() - started >= PASTE_NOISY_MAX_MS)) {
+				return;
+			}
+			if (Date.now() - started >= PASTE_SETTLE_MAX_MS) {
+				this.log.warn(`[Claude PTY] the paste did not settle after ${PASTE_SETTLE_MAX_MS} ms; pressing Enter anyway`);
+				return;
+			}
+			await delay(50);
 		}
 	}
 
@@ -338,11 +385,15 @@ export class ClaudePtyProcess {
 	}
 
 	private onData(chunk: string): void {
+		this.lastDataAt = Date.now();
 		const clean = stripAnsi(chunk);
 		if (!clean) {
 			return;
 		}
 		this.ptyTail = (this.ptyTail + clean).slice(-4000);
+		if (this.pasteScreen !== undefined) {
+			this.pasteScreen = (this.pasteScreen + clean).slice(-8000);
+		}
 
 		if (!this.sessionStarted) {
 			const flatTail = this.ptyTail.replace(/\s+/g, '');
