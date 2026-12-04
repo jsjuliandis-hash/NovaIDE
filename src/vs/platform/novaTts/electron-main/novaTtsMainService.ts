@@ -40,7 +40,13 @@ const PIPER_WINDOWS: IDownload = {
 	sha256: 'f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea',
 };
 
-const VOICES_BASE_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR';
+/**
+ * Pinned to a commit of rhasspy/piper-voices, never `main`: in November 2026 the pt_BR voices were
+ * retrained on `main` and every download failed the hash check. This commit (2026-11-02) is the last
+ * one with the voices the hashes below describe, made for the Piper 2023.11.14-2 binaries above.
+ */
+const PIPER_VOICES_REVISION = 'e7229f7d33a10e145e109b886d661984201ac3c4';
+const VOICES_BASE_URL = `https://huggingface.co/rhasspy/piper-voices/resolve/${PIPER_VOICES_REVISION}/pt/pt_BR`;
 
 const PIPER_VOICE_HASHES: Record<string, { readonly onnx: string; readonly json: string }> = {
 	'pt_BR-faber-medium': {
