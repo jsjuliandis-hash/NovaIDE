@@ -84,6 +84,14 @@ function getExtensionDownloadStream(extension: IExtensionDefinition) {
 
 	if (extension.vsix) {
 		input = ext.fromVsix(path.join(root, extension.vsix), extension);
+	} else if (extension.platformSpecific && productjson.extensionsGallery?.serviceUrl) {
+		// NOVA: with a gallery (Open VSX), platform-specific extensions come from the gallery package of
+		// the build's target, checked against that target's sha256 (vscode-infra.image-viewer ships sharp).
+		const asset = resolvePlatformSpecificAsset(extension);
+		if (!asset) {
+			return es.readArray([]);
+		}
+		input = ext.fromMarketplace(productjson.extensionsGallery.serviceUrl, { ...extension, sha256: asset.sha256 }, asset.target);
 	} else if (extension.platformSpecific) {
 		// A platform-specific extension publishes its VSIX assets on a GitHub release using a
 		// specific asset naming convention, so it is always downloaded from GitHub and never falls
@@ -102,7 +110,7 @@ function getExtensionDownloadStream(extension: IExtensionDefinition) {
 	return input.pipe(rename(p => p.dirname = `${extension.name}/${p.dirname}`));
 }
 
-function resolvePlatformSpecificAsset(extension: IExtensionDefinition): { assetName: string; sha256: string } | undefined {
+function resolvePlatformSpecificAsset(extension: IExtensionDefinition): { assetName: string; sha256: string; target: string } | undefined { // NOVA: target
 	const target = getCurrentExtensionTarget();
 	if (!target) {
 		// Unsupported build platform (e.g. FreeBSD): no platform-specific asset can apply, so skip
@@ -118,7 +126,7 @@ function resolvePlatformSpecificAsset(extension: IExtensionDefinition): { assetN
 		throw new Error(`Built-in extension '${extension.name}' is platform-specific but has no asset for target '${target}'. Available targets: [${Object.keys(extension.platformSpecific!)}]`);
 	}
 
-	return { assetName: getPlatformSpecificAssetName(extension.name, target), sha256 };
+	return { assetName: getPlatformSpecificAssetName(extension.name, target), sha256, target }; // NOVA: target
 }
 
 export function getExtensionStream(extension: IExtensionDefinition) {

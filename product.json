@@ -154,6 +154,32 @@
 				},
 				"publisherDisplayName": "ardilkarasungur"
 			}
+		},
+		{
+			"name": "vscode-infra.image-viewer",
+			"version": "2.3.2",
+			"sha256": "52ef7b13123b48160623d7f04163f99d1deefea1c73941c6de85fedf1757e785",
+			"repo": "https://github.com/ZhangJian1713/vscode-image-viewer",
+			"platforms": [
+				"win32",
+				"darwin"
+			],
+			"platformSpecific": {
+				"win32-x64": "52ef7b13123b48160623d7f04163f99d1deefea1c73941c6de85fedf1757e785",
+				"win32-arm64": "ecc88d1e0bff78c9e3f19e457e2b74af0b0d88a33e1d03c30945f2038cfd569e",
+				"darwin-x64": "b262d128d3566af06601926321e4647e2738da0084b84777c243b63e9d4912c5",
+				"darwin-arm64": "441e7cc4c743624b17e04da0657e054092d20a9b234d26e3fcd5720a3b51112d"
+			},
+			"metadata": {
+				"id": "dcceed4e-a8b9-48f2-8b81-115e487ade30",
+				"publisherId": {
+					"publisherId": "241d9173-b8f8-45e1-8c89-b2fb0d7a369a",
+					"publisherName": "vscode-infra",
+					"displayName": "vscode-infra",
+					"flags": ""
+				},
+				"publisherDisplayName": "vscode-infra"
+			}
 		}
 	],
 	"extensionEnabledApiProposals": {

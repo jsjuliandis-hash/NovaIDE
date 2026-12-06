@@ -229,9 +229,10 @@ const baseHeaders = {
 	'X-Market-User-Id': '291C1CD0-051A-4123-9B4B-30D60EF52EE2',
 };
 
-export function fromMarketplace(serviceUrl: string, { name: extensionName, version, sha256, metadata }: IExtensionDefinition): Stream {
+export function fromMarketplace(serviceUrl: string, { name: extensionName, version, sha256, metadata }: IExtensionDefinition, targetPlatform?: string): Stream {
 	const [publisher, name] = extensionName.split('.');
-	const url = `${serviceUrl}/publishers/${publisher}/vsextensions/${name}/${version}/vspackage`;
+	// NOVA: targetPlatform picks the package of one platform (Open VSX serves platform-specific extensions only with it)
+	const url = `${serviceUrl}/publishers/${publisher}/vsextensions/${name}/${version}/vspackage${targetPlatform ? `?targetPlatform=${targetPlatform}` : ''}`;
 
 	fancyLog('Downloading extension:', ansiColors.yellow(`${extensionName}@${version}`), '...');
 
