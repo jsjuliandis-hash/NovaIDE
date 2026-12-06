@@ -1,8 +1,9 @@
 # Nova IDE - dependencias para usar a IDE instalada no Windows 10/11 x64
 #
 # Este arquivo NAO e do pip. Ele e lido pelo assistente de dependencias da Nova
-# (build/win32/nova-setup/install-deps.ps1), que o instalador NovaIDESetup.exe
-# oferece rodar no fim da instalacao. Para rodar de novo depois:
+# (build/win32/nova-setup/install-deps.ps1). Os obrigatorios sao conferidos (e
+# instalados pelo winget) numa pagina do proprio instalador, em build/win32/code.iss,
+# que tem a lista deles: mudou aqui, mude la tambem. Para rodar o assistente completo:
 #   menu Iniciar > "Nova IDE - Instalar Dependencias"
 #   ou: powershell -ExecutionPolicy Bypass -File "<pasta da Nova IDE>\nova-setup\install-deps.ps1"
 #

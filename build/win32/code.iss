@@ -120,8 +120,6 @@ Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#NameLong}"; File
 Name: "{group}\{cm:NovaInstallDepsShortcut}"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\nova-setup\install-deps.ps1"" -Lang {code:GetNovaDepsLang}"; IconFilename: "{app}\{#ExeBasename}.exe"
 
 [Run]
-// NOVA: asks to install the missing dependencies (checked on the last page); runs before the IDE starts
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\nova-setup\install-deps.ps1"" -Lang {code:GetNovaDepsLang}"; Description: "{cm:NovaInstallDeps}"; Flags: postinstall waituntilterminated; Check: WizardNotSilent
 Filename: "{app}\{#ExeBasename}.exe"; Parameters: "{code:GetRelaunchArgs}"; Description: "{cm:LaunchProgram,{#NameLong}}"; Tasks: runcode; Flags: nowait postinstall; Check: ShouldRunAfterUpdate; AfterInstall: DeleteRelaunchArgsFile
 Filename: "{app}\{#ExeBasename}.exe"; Description: "{cm:LaunchProgram,{#NameLong}}"; Flags: nowait postinstall; Check: WizardNotSilent
 
@@ -1910,6 +1908,311 @@ begin
     Result := 'en';
 end;
 
+// NOVA: required dependencies page (Node.js and Git). It comes after the files are installed and before the
+// last page, so the IDE starts already seeing them on the PATH. Missing items are installed with winget,
+// hidden, from inside the wizard (no terminal). The optional agent CLIs are not handled here.
+const
+  NovaDepLast = 1;
+
+var
+  NovaDepsPage: TWizardPage;
+  NovaDepNames: array[0..NovaDepLast] of String;
+  NovaDepExes: array[0..NovaDepLast] of String;
+  NovaDepIds: array[0..NovaDepLast] of String;
+  NovaDepUrls: array[0..NovaDepLast] of String;
+  NovaDepFound: array[0..NovaDepLast] of Boolean;
+  NovaDepStatus: array[0..NovaDepLast] of TNewStaticText;
+  NovaDepsInstallCheck: TNewCheckBox;
+  NovaDepsSummary: TNewStaticText;
+  NovaDepsTried: Boolean;
+
+function NovaExpandEnvApi(Src: String; Dst: String; Size: DWORD): DWORD;
+  external 'ExpandEnvironmentStringsW@kernel32.dll stdcall';
+function NovaSetEnvApi(Name: String; Value: String): BOOL;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+function NovaExpandEnv(Value: String): String;
+var
+  Buf: String;
+  Len: DWORD;
+begin
+  Result := Value;
+  if Pos('%', Value) = 0 then
+    Exit;
+  Buf := StringOfChar(' ', 32767);
+  Len := NovaExpandEnvApi(Value, Buf, 32767);
+  if (Len > 0) and (Len <= 32767) then
+    Result := Copy(Buf, 1, Len - 1);
+end;
+
+// The PATH as Windows has it now (machine + user), including what a winget install has just added.
+function NovaFreshPath(): String;
+var
+  MachinePath, UserPath: String;
+begin
+  MachinePath := '';
+  UserPath := '';
+  RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment', 'Path', MachinePath);
+  RegQueryStringValue(HKCU, 'Environment', 'Path', UserPath);
+  Result := NovaExpandEnv(MachinePath);
+  if UserPath <> '' then
+    Result := Result + ';' + NovaExpandEnv(UserPath);
+end;
+
+// Full path of Exe (.exe, .cmd or .bat) in a PATH folder, or '' when it is not there.
+function NovaFindOnPath(Exe: String): String;
+var
+  Rest, Dir: String;
+  P, i: Integer;
+  Exts: array[0..2] of String;
+begin
+  Result := '';
+  Exts[0] := '.exe';
+  Exts[1] := '.cmd';
+  Exts[2] := '.bat';
+  Rest := NovaFreshPath() + ';' + GetEnv('PATH');
+  while Rest <> '' do begin
+    P := Pos(';', Rest);
+    if P = 0 then begin
+      Dir := Rest;
+      Rest := '';
+    end else begin
+      Dir := Copy(Rest, 1, P - 1);
+      Delete(Rest, 1, P);
+    end;
+    Dir := RemoveQuotes(Trim(Dir));
+    if Dir <> '' then
+      for i := 0 to 2 do
+        if FileExists(AddBackslash(Dir) + Exe + Exts[i]) then begin
+          Result := AddBackslash(Dir) + Exe + Exts[i];
+          Exit;
+        end;
+  end;
+end;
+
+function NovaFindWinget(): String;
+begin
+  Result := NovaFindOnPath('winget');
+  if (Result = '') and FileExists(ExpandConstant('{localappdata}\Microsoft\WindowsApps\winget.exe')) then
+    Result := ExpandConstant('{localappdata}\Microsoft\WindowsApps\winget.exe');
+end;
+
+// Puts the fresh PATH in this process, so the IDE launched from the last page inherits it.
+procedure NovaRefreshProcessPath();
+begin
+  NovaSetEnvApi('PATH', NovaFreshPath() + ';' + GetEnv('PATH'));
+end;
+
+function NovaMissingCount(): Integer;
+var
+  i: Integer;
+begin
+  Result := 0;
+  for i := 0 to NovaDepLast do
+    if not NovaDepFound[i] then
+      Result := Result + 1;
+end;
+
+function NovaMissingList(WithUrls: Boolean): String;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 0 to NovaDepLast do
+    if not NovaDepFound[i] then begin
+      if Result <> '' then
+        Result := Result + ', ';
+      if WithUrls then
+        Result := Result + NovaDepNames[i] + ' (' + NovaDepUrls[i] + ')'
+      else
+        Result := Result + NovaDepNames[i];
+    end;
+end;
+
+function NovaWillInstall(): Boolean;
+begin
+  Result := (NovaMissingCount() > 0) and NovaDepsInstallCheck.Visible and NovaDepsInstallCheck.Checked;
+end;
+
+procedure NovaUpdateDepsView();
+var
+  i: Integer;
+  HasWinget: Boolean;
+begin
+  for i := 0 to NovaDepLast do
+    if NovaDepFound[i] then begin
+      NovaDepStatus[i].Caption := CustomMessage('NovaDepInstalled');
+      NovaDepStatus[i].Font.Color := $00007A00;
+    end else begin
+      NovaDepStatus[i].Caption := CustomMessage('NovaDepMissing');
+      NovaDepStatus[i].Font.Color := $000000C0;
+    end;
+
+  HasWinget := NovaFindWinget() <> '';
+  NovaDepsInstallCheck.Visible := (NovaMissingCount() > 0) and HasWinget;
+  if NovaDepsTried then
+    NovaDepsInstallCheck.Caption := CustomMessage('NovaDepsRetry')
+  else
+    NovaDepsInstallCheck.Caption := CustomMessage('NovaDepsInstallNow');
+
+  if NovaMissingCount() = 0 then
+    NovaDepsSummary.Caption := CustomMessage('NovaDepsAllOk')
+  else if not HasWinget then
+    NovaDepsSummary.Caption := FmtMessage(CustomMessage('NovaDepsNoWinget'), [NovaMissingList(True)])
+  else if NovaDepsTried then
+    NovaDepsSummary.Caption := FmtMessage(CustomMessage('NovaDepsFailed'), [NovaMissingList(True)])
+  else if NovaDepsInstallCheck.Checked then
+    NovaDepsSummary.Caption := CustomMessage('NovaDepsMissingInfo')
+  else
+    NovaDepsSummary.Caption := CustomMessage('NovaDepsSkipInfo');
+
+  if NovaWillInstall() then
+    WizardForm.NextButton.Caption := CustomMessage('NovaDepsButtonInstall')
+  else
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonNext);
+end;
+
+procedure NovaDetectDeps();
+var
+  i: Integer;
+begin
+  for i := 0 to NovaDepLast do begin
+    NovaDepFound[i] := NovaFindOnPath(NovaDepExes[i]) <> '';
+    Log('NOVA deps: ' + NovaDepNames[i] + ' found = ' + BoolToStr(NovaDepFound[i]));
+  end;
+  NovaUpdateDepsView();
+end;
+
+procedure NovaDepsCheckClick(Sender: TObject);
+begin
+  NovaUpdateDepsView();
+end;
+
+procedure NovaInstallMissingDeps();
+var
+  Progress: TOutputProgressWizardPage;
+  Winget: String;
+  i, Code: Integer;
+begin
+  Winget := NovaFindWinget();
+  Progress := CreateOutputProgressPage(CustomMessage('NovaDepsInstallingTitle'), CustomMessage('NovaDepsInstallingSubtitle'));
+  Progress.Show();
+  try
+    Progress.ProgressBar.Style := npbstMarquee;
+    for i := 0 to NovaDepLast do
+      if not NovaDepFound[i] then begin
+        Progress.SetText(FmtMessage(CustomMessage('NovaDepsInstallingItem'), [NovaDepNames[i]]), CustomMessage('NovaDepsInstallingHint'));
+        Log('NOVA deps: winget install ' + NovaDepIds[i]);
+        if not Exec(Winget, 'install --id ' + NovaDepIds[i] + ' --exact --source winget --silent --accept-package-agreements --accept-source-agreements', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+          Code := -1;
+        Log('NOVA deps: winget exit code ' + IntToStr(Code));
+      end;
+  finally
+    Progress.Hide();
+  end;
+  NovaRefreshProcessPath();
+end;
+
+function NovaDepsPageApplies(): Boolean;
+begin
+  Result := not WizardSilent() and not IsBackgroundUpdate();
+end;
+
+procedure NovaCreateDepsPage();
+var
+  i, Top, W: Integer;
+  Intro, NameLabel, PurposeLabel: TNewStaticText;
+  Purposes: array[0..NovaDepLast] of String;
+begin
+  NovaDepNames[0] := 'Node.js LTS';
+  NovaDepExes[0] := 'node';
+  NovaDepIds[0] := 'OpenJS.NodeJS.LTS';
+  NovaDepUrls[0] := 'https://nodejs.org';
+  Purposes[0] := CustomMessage('NovaDepNodePurpose');
+  NovaDepNames[1] := 'Git';
+  NovaDepExes[1] := 'git';
+  NovaDepIds[1] := 'Git.Git';
+  NovaDepUrls[1] := 'https://git-scm.com/download/win';
+  Purposes[1] := CustomMessage('NovaDepGitPurpose');
+
+  NovaDepsPage := CreateCustomPage(wpInfoAfter, CustomMessage('NovaDepsTitle'), CustomMessage('NovaDepsSubtitle'));
+  W := NovaDepsPage.SurfaceWidth;
+
+  Intro := TNewStaticText.Create(NovaDepsPage);
+  Intro.Parent := NovaDepsPage.Surface;
+  Intro.WordWrap := True;
+  Intro.Width := W;
+  Intro.Caption := CustomMessage('NovaDepsIntro');
+
+  Top := ScaleY(44);
+  for i := 0 to NovaDepLast do begin
+    NameLabel := TNewStaticText.Create(NovaDepsPage);
+    NameLabel.Parent := NovaDepsPage.Surface;
+    NameLabel.Top := Top;
+    NameLabel.Font.Style := [fsBold];
+    NameLabel.Caption := NovaDepNames[i];
+
+    PurposeLabel := TNewStaticText.Create(NovaDepsPage);
+    PurposeLabel.Parent := NovaDepsPage.Surface;
+    PurposeLabel.Top := Top + ScaleY(17);
+    PurposeLabel.WordWrap := True;
+    PurposeLabel.Width := W - ScaleX(130);
+    PurposeLabel.Font.Color := $00606060;
+    PurposeLabel.Caption := Purposes[i];
+
+    NovaDepStatus[i] := TNewStaticText.Create(NovaDepsPage);
+    NovaDepStatus[i].Parent := NovaDepsPage.Surface;
+    NovaDepStatus[i].Top := Top;
+    NovaDepStatus[i].Left := W - ScaleX(115);
+    NovaDepStatus[i].Font.Style := [fsBold];
+    NovaDepStatus[i].Caption := CustomMessage('NovaDepChecking');
+
+    Top := Top + ScaleY(56);
+  end;
+
+  NovaDepsInstallCheck := TNewCheckBox.Create(NovaDepsPage);
+  NovaDepsInstallCheck.Parent := NovaDepsPage.Surface;
+  NovaDepsInstallCheck.Top := Top;
+  NovaDepsInstallCheck.Width := W;
+  NovaDepsInstallCheck.Height := ScaleY(17);
+  NovaDepsInstallCheck.Checked := True;
+  NovaDepsInstallCheck.Caption := CustomMessage('NovaDepsInstallNow');
+  NovaDepsInstallCheck.OnClick := @NovaDepsCheckClick;
+  NovaDepsInstallCheck.Visible := False;
+
+  NovaDepsSummary := TNewStaticText.Create(NovaDepsPage);
+  NovaDepsSummary.Parent := NovaDepsPage.Surface;
+  NovaDepsSummary.Top := Top + ScaleY(28);
+  NovaDepsSummary.WordWrap := True;
+  NovaDepsSummary.Width := W;
+  NovaDepsSummary.Caption := '';
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (NovaDepsPage <> nil) and (CurPageID = NovaDepsPage.ID) and NovaDepsPageApplies() then
+    NovaDetectDeps();
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (NovaDepsPage = nil) or (CurPageID <> NovaDepsPage.ID) or not NovaDepsPageApplies() then
+    Exit;
+  if NovaWillInstall() then begin
+    WizardForm.NextButton.Enabled := False;
+    try
+      NovaInstallMissingDeps();
+    finally
+      WizardForm.NextButton.Enabled := True;
+    end;
+    NovaDepsTried := True;
+    NovaDepsInstallCheck.Checked := False;
+    NovaDetectDeps();
+    Result := False; // stays on the page so the user sees the result; Next again goes on
+  end;
+end;
+
 // Whether the language page applies: not for background updates, and not when the user picked another language pack by hand.
 function IsIdeLanguageChoosable(): Boolean;
 var
@@ -1938,6 +2241,8 @@ begin
   end;
   IdeLanguagePage.Values[0] := (Copy(Current, 1, 2) <> 'en');
   IdeLanguagePage.Values[1] := (Copy(Current, 1, 2) = 'en');
+
+  NovaCreateDepsPage();
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -1945,6 +2250,8 @@ begin
   Result := False;
   if (IdeLanguagePage <> nil) and (PageID = IdeLanguagePage.ID) then
     Result := IsBackgroundUpdate() or not IsIdeLanguageChoosable();
+  if (NovaDepsPage <> nil) and (PageID = NovaDepsPage.ID) then
+    Result := not NovaDepsPageApplies();
 end;
 
 // Applies the language chosen in the wizard (or given by /IDELANG) once the files are installed.

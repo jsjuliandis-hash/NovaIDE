@@ -2,8 +2,9 @@
 #  Nova IDE
 #  Dependency assistant. Reads requirements.txt (next to this script), shows what is missing
 #  on this PC and asks before installing: required items with winget, the optional agent
-#  CLIs with "npm install -g". The installer offers to run it on its last page; it can be
-#  run again from the Start menu ("Nova IDE - Install Dependencies").
+#  CLIs with "npm install -g". The installer checks the required items on its own wizard page
+#  (code.iss) and no longer opens this script; it runs from the Start menu ("Nova IDE - Install
+#  Dependencies").
 #---------------------------------------------------------------------------------------------
 
 param(
