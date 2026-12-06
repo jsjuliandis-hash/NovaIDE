@@ -39,6 +39,9 @@ import { IChatModel, IChatResponseModel } from '../../../common/model/chatModel.
 import { isResponseVM } from '../../../common/model/chatViewModel.js';
 import { getChatSessionType, isUntitledChatSession } from '../../../common/model/chatUri.js';
 import { ChatViewId, IChatWidget, IChatWidgetService } from '../../chat.js';
+import { IChatRequestStringVariableEntry } from '../../../common/attachments/chatVariableEntries.js';
+import { NOVA_HANDOFF_ATTACHMENT_ID, novaHandoffDescription, novaHandoffTranscript } from '../../../common/novaHandoffTranscript.js';
+import { AgentSessionProviders, getAgentSessionProviderName } from '../../agentSessions/agentSessions.js';
 
 /** What the tabs need from the Chat view that hosts them. */
 export interface IChatViewTabsDelegate {
@@ -580,6 +583,47 @@ interface IOpenChatTabArgs {
 	readonly prompt?: string;
 	/** NOVA: with a prompt, wait until the answer is complete and return its text (scheduled tasks write it to a report). */
 	readonly waitForResponse?: boolean;
+	/** NOVA: "Continue In": the conversation of the active tab is attached to the new tab's input, and goes with its next message. */
+	readonly continueConversation?: boolean;
+}
+
+/** NOVA: the name of the agent of a chat session, as the provider picker shows it. */
+function novaSessionAgentLabel(chatSessionsService: IChatSessionsService, sessionResource: URI): string {
+	const type = getChatSessionType(sessionResource);
+	if (type === localChatSessionType) {
+		return getAgentSessionProviderName(AgentSessionProviders.Local);
+	}
+	const contribution = chatSessionsService.getChatSessionContribution(type);
+	return contribution?.displayName || contribution?.name || type;
+}
+
+/** NOVA: the conversation of `source` as an attachment for another agent ("Continue In"). */
+function novaHandoffAttachment(chatSessionsService: IChatSessionsService, source: IChatModel): { entry: IChatRequestStringVariableEntry; turns: number; omitted: number } | undefined {
+	const requests = source.getRequests();
+	if (!requests.length) {
+		return undefined;
+	}
+	const label = novaSessionAgentLabel(chatSessionsService, source.sessionResource);
+	const transcript = novaHandoffTranscript(requests.map(request => ({
+		user: request.message.text,
+		attachments: request.variableData.variables.map(variable => variable.name),
+		response: request.response?.response.toString() ?? '',
+		error: request.response?.result?.errorDetails?.message,
+	})), label);
+	return {
+		entry: {
+			kind: 'string',
+			id: NOVA_HANDOFF_ATTACHMENT_ID,
+			name: localize('nova.chatTabs.handoffName', "Conversation with {0}", label),
+			value: transcript.text,
+			modelDescription: novaHandoffDescription(label),
+			iconPath: Codicon.commentDiscussion,
+			uri: source.sessionResource,
+			handle: 0,
+		},
+		turns: transcript.turns,
+		omitted: transcript.omitted,
+	};
 }
 
 const NOVA_LOCAL_MODELS_TIMEOUT = 15_000;
@@ -711,6 +755,9 @@ registerAction2(class extends Action2 {
 		if (!tabs) {
 			return { opened: false, error: 'The Chat view is not available.' };
 		}
+		// NOVA: "Continue In" takes the conversation of the tab the user is in, before the new tab becomes the active one
+		const handoffSourceResource = args?.continueConversation ? tabs.tabs[tabs.activeIndex]?.resource : undefined;
+		const handoffSource = handoffSourceResource ? chatService.getSession(handoffSourceResource) : undefined;
 		const model = await tabs.newTab(sessionType);
 		const resource = model?.sessionResource;
 		if (!resource) {
@@ -783,6 +830,20 @@ registerAction2(class extends Action2 {
 			problems.push('The Local provider has no provider pickers; pass a provider.');
 		}
 
+		// NOVA: the conversation goes in the input as an attachment; the user sees it, can remove it, and it goes with the next message
+		let continued: { turns: number; omitted: number } | undefined;
+		if (args?.continueConversation) {
+			const handoff = handoffSource ? novaHandoffAttachment(chatSessionsService, handoffSource) : undefined;
+			const widget = chatWidgetService.getWidgetBySessionResource(resource);
+			if (handoff && widget) {
+				const attachments = widget.input.attachmentModel;
+				attachments.novaWithoutInline(() => attachments.addContext(handoff.entry));
+				continued = { turns: handoff.turns, omitted: handoff.omitted };
+			} else {
+				problems.push(handoff ? 'The new tab has no input box to attach the conversation to.' : 'The active tab has no conversation to continue.');
+			}
+		}
+
 		let answer: { text: string; canceled: boolean; error?: string } | undefined;
 		if (args?.prompt) {
 			// Through the widget, so the tab shows the conversation: a request sent straight to the chat service commits the
@@ -801,7 +862,7 @@ registerAction2(class extends Action2 {
 			}
 		}
 
-		return { opened: true, provider: sessionType, session: resource.toString(), selected: applied, promptSent: !!args?.prompt, problems, ...(answer ? { response: answer } : {}) };
+		return { opened: true, provider: sessionType, session: resource.toString(), selected: applied, promptSent: !!args?.prompt, problems, ...(answer ? { response: answer } : {}), ...(continued ? { continued } : {}) };
 	}
 });
 

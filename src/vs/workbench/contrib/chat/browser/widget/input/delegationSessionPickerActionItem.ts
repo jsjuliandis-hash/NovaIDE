@@ -32,6 +32,11 @@ import { IChatInputPickerOptions } from './chatInputPickerActionItem.js';
 import { ISessionTypeItem, SessionTypePickerActionItem } from './sessionTargetPickerActionItem.js';
 import { IGitService } from '../../../../git/common/gitService.js';
 
+/** NOVA: opens a chat tab for a provider (chatViewTabs.ts). */
+const NOVA_OPEN_TAB_COMMAND = 'workbench.action.chat.nova.openTab';
+/** NOVA: marks a "Continue In" entry in `_run`. */
+const NOVA_CONTINUE_MARKER = 'nova.continueIn';
+
 /**
  * Action view item for delegating to a remote session (Background or Cloud).
  * This picker allows switching to remote execution providers when the session is not empty.
@@ -64,6 +69,16 @@ export class DelegationSessionPickerActionItem extends SessionTypePickerActionIt
 	}
 
 	protected override _run(sessionTypeItem: ISessionTypeItem): void {
+		// NOVA: "Continue In" entries (see _getAdditionalActions) carry the conversation to the new tab
+		if (sessionTypeItem.commandId === NOVA_CONTINUE_MARKER) {
+			this.commandService.executeCommand(NOVA_OPEN_TAB_COMMAND, { provider: sessionTypeItem.type, continueConversation: true });
+			return;
+		}
+		// NOVA: a provider that cannot take over this conversation opens in a new chat tab, and this one stays as it is
+		if (this.novaOpensInNewTab(sessionTypeItem.type)) {
+			this.commandService.executeCommand(NOVA_OPEN_TAB_COMMAND, { provider: sessionTypeItem.type });
+			return;
+		}
 		if (this.delegate.setPendingDelegationTarget) {
 			this.delegate.setPendingDelegationTarget(sessionTypeItem.type);
 		}
@@ -89,6 +104,22 @@ export class DelegationSessionPickerActionItem extends SessionTypePickerActionIt
 	}
 
 	protected override _isSessionTypeEnabled(type: AgentSessionTarget): boolean {
+		// NOVA: the other providers stay available; they open in a new chat tab (see _run)
+		if (this.novaOpensInNewTab(type)) {
+			return super.novaIsProviderRegistered(type);
+		}
+		return this.upstreamIsSessionTypeEnabled(type);
+	}
+
+	/**
+	 * NOVA: outside the Agents window, a provider other than the active one that cannot take this
+	 * conversation over (upstream "Continue In") is offered as a new chat tab instead of greyed out.
+	 */
+	private novaOpensInNewTab(type: AgentSessionTarget): boolean {
+		return !this._isSessionsWindow && this.delegate.getActiveSessionProvider() !== type && !this.upstreamIsSessionTypeEnabled(type);
+	}
+
+	private upstreamIsSessionTypeEnabled(type: AgentSessionTarget): boolean {
 		const allContributions = this.chatSessionsService.getAllChatSessionContributions();
 		const contribution = allContributions.find(contribution => getAgentSessionProvider(contribution.type) === type || contribution.type === type);
 
@@ -120,6 +151,10 @@ export class DelegationSessionPickerActionItem extends SessionTypePickerActionIt
 	}
 
 	protected override _isVisible(type: AgentSessionTarget): boolean {
+		// NOVA: every provider of the new-session picker is listed (the ones that cannot continue this conversation open in a new tab)
+		if (!this._isSessionsWindow) {
+			return super._isVisible(type);
+		}
 		// In the sessions window, never offer the plain Local (in-place) target;
 		// agent host and remote targets remain available via getAgentCanContinueIn.
 		if (this._isSessionsWindow && type === AgentSessionProviders.Local) {
@@ -142,6 +177,10 @@ export class DelegationSessionPickerActionItem extends SessionTypePickerActionIt
 	}
 
 	protected override _getSessionCategory(sessionTypeItem: ISessionTypeItem) {
+		// NOVA: the current provider and the ones that open in a new tab go under "Open in New Tab"
+		if (!this._isSessionsWindow && (sessionTypeItem.type === this.delegate.getActiveSessionProvider() || this.novaOpensInNewTab(sessionTypeItem.type))) {
+			return { label: localize('nova.chat.openInNewTab', "Open in New Tab"), order: 1, showHeader: true };
+		}
 		if (isFirstPartyAgentSessionProvider(sessionTypeItem.type)) {
 			return { label: localize('continueIn', "Continue In"), order: 1, showHeader: true };
 		}
@@ -170,6 +209,30 @@ export class DelegationSessionPickerActionItem extends SessionTypePickerActionIt
 		if (this._isSessionsWindow) {
 			return [];
 		}
+		return [...this.upstreamAdditionalActions(), ...this.novaContinueInActions()];
+	}
+
+	/**
+	 * NOVA: "Continue In": each provider that opens in a new tab is also offered with the conversation, which goes into
+	 * the new tab's input as an attachment and is sent with the next message (the agent keeps it from then on).
+	 */
+	private novaContinueInActions(): IActionWidgetDropdownAction[] {
+		const category = { label: localize('nova.chat.continueIn', "Continue In (With the Conversation)"), order: 0.5, showHeader: true };
+		return this.novaSessionTypeItems().filter(item => this.novaOpensInNewTab(item.type)).map(item => ({
+			id: `nova.continueIn.${item.type}`,
+			class: undefined,
+			label: item.label,
+			tooltip: '',
+			hover: { content: localize('nova.chat.continueIn.hover', "Opens {0} in a new tab with this conversation attached. It goes with your next message.", item.label) },
+			checked: false,
+			icon: this._getSessionIcon(item),
+			enabled: super.novaIsProviderRegistered(item.type),
+			category,
+			run: async () => this._run({ ...item, commandId: NOVA_CONTINUE_MARKER }),
+		}));
+	}
+
+	private upstreamAdditionalActions(): IActionWidgetDropdownAction[] {
 		return [{
 			id: 'newChatSession',
 			class: undefined,

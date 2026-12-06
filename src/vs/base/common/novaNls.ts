@@ -17,8 +17,13 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 			'nova.chatSetup.modelNeeded': 'Adicione um modelo para usar o Nova Agent: [Gerenciar Modelos de Linguagem](command:workbench.action.chat.manage). Um modelo local ou um modelo grátis do OpenRouter funciona sem assinatura.',
 		},
 		'vs/workbench/contrib/chat/browser/widget/chatWidget': {
-			'nova.chat.chooseProvider.title': 'Escolha um Provedor para Começar',
-			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode CLI, Codex CLI, Antigravity CLI ou Grok CLI. Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats do Nova Agent, escolha um modelo na caixa de texto, ou clique ali em **Criar conta grátis** para usar os modelos grátis do OpenRouter.',
+			'nova.chat.chooseModel.title': 'Escolha um Modelo para Começar',
+			'nova.chat.chooseModel.message': 'Este chat usa o **Nova Agent**. Clique no ícone de modelos, ao lado do **+**, e depois em **Criar conta grátis** para usar os modelos grátis do OpenRouter, ou escolha um modelo seu. Prefere um agente de linha de comando? Clique em **Nova Agent**, abaixo da caixa de texto, e escolha Claude Code, Codex CLI, Antigravity CLI, OpenCode CLI ou Grok CLI.',
+		},
+		'vs/workbench/contrib/chat/browser/widget/input/delegationSessionPickerActionItem': {
+			'nova.chat.openInNewTab': 'Abrir em Nova Aba',
+			'nova.chat.continueIn': 'Continuar em (com a Conversa)',
+			'nova.chat.continueIn.hover': 'Abre o {0} numa nova aba com esta conversa anexada. Ela vai junto com a sua próxima mensagem.',
 		},
 		'vs/workbench/contrib/chat/browser/novaCliSetup': {
 			'nova.cliSetup.missing': 'O {0} não está instalado neste computador. Clique em **Instalar {0}** para baixá-lo. Depois, abre uma janela do terminal com a tela de login: entre com a sua conta e a janela fecha sozinha.',
@@ -64,6 +69,7 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 			'nova.chatSessionPicker.removeFavorite': 'Remover dos Favoritos',
 		},
 		'vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatViewTabs': {
+			'nova.chatTabs.handoffName': 'Conversa com {0}',
 			'nova.chatTabs.closeRunning': 'A sessão desta aba ainda está em andamento.',
 			'nova.chatTabs.closeRunningDetail': 'Ela pode terminar em segundo plano e continuar disponível na lista de sessões.',
 			'nova.chatTabs.keepRunning': '&&Deixar Terminar em Segundo Plano',

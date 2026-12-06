@@ -337,6 +337,11 @@ export class SessionTypePickerActionItem extends ChatInputPickerActionViewItem {
 	}
 
 	protected _isSessionTypeEnabled(type: AgentSessionTarget): boolean {
+		return this.novaIsProviderRegistered(type); // NOVA: shared with the delegation picker
+	}
+
+	/** NOVA: Local is always available; other session types once their provider is registered. */
+	protected novaIsProviderRegistered(type: AgentSessionTarget): boolean {
 		if (type === AgentSessionProviders.Local) {
 			return true; // Local is always available
 		}
@@ -361,7 +366,12 @@ export class SessionTypePickerActionItem extends ChatInputPickerActionViewItem {
 			: (this.chatSessionsService.getChatSessionContribution(type)?.displayName ?? type);
 	}
 
-	private _getSessionIcon(sessionTypeItem: ISessionTypeItem): ThemeIcon {
+	/** NOVA: the session types listed in the picker (the delegation picker adds "Continue In" entries for them). */
+	protected novaSessionTypeItems(): readonly ISessionTypeItem[] {
+		return this._sessionTypeItems;
+	}
+
+	protected _getSessionIcon(sessionTypeItem: ISessionTypeItem): ThemeIcon { // NOVA: protected (was private) for the delegation picker
 		// TODO: Remove hardcoded providers from core
 		const knownType = getAgentSessionProvider(sessionTypeItem.type);
 		if (knownType) {

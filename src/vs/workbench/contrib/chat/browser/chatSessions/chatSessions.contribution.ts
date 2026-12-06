@@ -357,6 +357,7 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 	private readonly _sessions = new ResourceMap<ContributedChatSessionData>();
 	private readonly _resourceAliases = new ResourceMap<URI>(); // real resource -> untitled resource (kept for the workbench lifetime so option lookups for the real session resolve to the untitled entry)
 	private readonly _realResources = new ResourceMap<URI>(); // untitled resource -> real resource (cleared when the session is disposed)
+	private readonly _novaCarriedOptions = new ResourceMap<ChatSessionOptionsMap>(); // NOVA: real resource -> options of its untitled session, kept until the real session data exists
 	private readonly _pendingSessionResolutions = new Map<string, IPendingSessionResolution>();
 
 	private readonly _customizationsProviders = new Map<string, IChatSessionCustomizationsProvider>();
@@ -1410,9 +1411,18 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 		const sessionData = new ContributedChatSessionData(session, sessionType, sessionResource, session.options, resource => {
 			sessionData.dispose();
 			this._sessions.delete(resource);
+			this.novaCarryOptionsToRealSessions(resource, sessionData); // NOVA
 		});
 
 		this._sessions.set(sessionResource, sessionData);
+		// NOVA: the options chosen while this session was untitled win over the provider's defaults
+		const novaCarried = this._novaCarriedOptions.get(sessionResource);
+		if (novaCarried) {
+			this._novaCarriedOptions.delete(sessionResource);
+			for (const [optionId, value] of novaCarried) {
+				sessionData.setOption(optionId, value);
+			}
+		}
 
 		// Make sure any listeners are aware of the new session and its options
 		if (session.options) {
@@ -1451,12 +1461,12 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 	}
 
 	public hasAnySessionOptions(sessionResource: URI): boolean {
-		const session = this._sessions.get(this._resolveResource(sessionResource));
+		const session = this.novaSessionData(sessionResource); // NOVA
 		return !!session && !!session.options && session.options.size > 0;
 	}
 
 	public getSessionOptions(sessionResource: URI): Map<string, string> | undefined {
-		const session = this._sessions.get(this._resolveResource(sessionResource));
+		const session = this.novaSessionData(sessionResource); // NOVA
 		if (!session) {
 			return undefined;
 		}
@@ -1468,7 +1478,7 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 	}
 
 	public getSessionOption(sessionResource: URI, optionId: string): string | IChatSessionProviderOptionItem | undefined {
-		const session = this._sessions.get(this._resolveResource(sessionResource));
+		const session = this.novaSessionData(sessionResource); // NOVA
 		return session?.getOption(optionId);
 	}
 
@@ -1477,7 +1487,7 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 	}
 
 	public updateSessionOptions(sessionResource: URI, updates: ReadonlyChatSessionOptionsMap): boolean {
-		const session = this._sessions.get(this._resolveResource(sessionResource));
+		const session = this.novaSessionData(sessionResource); // NOVA
 		if (!session) {
 			return false;
 		}
@@ -1504,6 +1514,39 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 	 */
 	private _resolveResource(resource: URI): URI {
 		return this._resourceAliases.get(resource) ?? resource;
+	}
+
+	/**
+	 * NOVA: the session data that holds the options of a session. The real resource of a committed
+	 * session resolves to its untitled entry; once that entry is gone (its chat model was released,
+	 * for example when the user moves to another chat tab), the real session's own entry is used.
+	 */
+	private novaSessionData(resource: URI): ContributedChatSessionData | undefined {
+		return this._sessions.get(this._resolveResource(resource)) ?? this._sessions.get(resource);
+	}
+
+	/**
+	 * NOVA: when an untitled session goes away, the options chosen in it (model, effort, permissions)
+	 * move to the real session it was committed to, so the pickers of that chat keep them.
+	 */
+	private novaCarryOptionsToRealSessions(untitledResource: URI, untitledData: ContributedChatSessionData): void {
+		const options = new Map(untitledData.getAllOptions());
+		if (!options.size) {
+			return;
+		}
+		for (const [realResource, aliasTarget] of this._resourceAliases) {
+			if (!resources.isEqual(aliasTarget, untitledResource) || resources.isEqual(realResource, untitledResource)) {
+				continue;
+			}
+			const realData = this._sessions.get(realResource);
+			if (realData) {
+				for (const [optionId, value] of options) {
+					realData.setOption(optionId, value);
+				}
+			} else {
+				this._novaCarriedOptions.set(realResource, new Map(options));
+			}
+		}
 	}
 
 	public registerSessionResourceAlias(untitledResource: URI, realResource: URI): void {

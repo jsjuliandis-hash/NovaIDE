@@ -41,6 +41,15 @@ export function textReferenceBlock(name: string, value: string, description?: st
 	return `<attachment name="${attributeValue(name)}"${about}>\n${body}\n</attachment>`;
 }
 
+/** Id of the attachment with the conversation of the previous agent ("Continue In" in a chat tab; core: novaHandoffTranscript.ts). */
+export const HANDOFF_REFERENCE_ID = 'nova.handoff';
+
+/** The conversation of the previous agent, whole: unlike other text attachments it is not cut at {@link TEXT_REFERENCE_LIMIT} (the core keeps it under its own limit). */
+export function handoffReferenceBlock(name: string, value: string, description?: string): string {
+	const about = description ? ` description="${attributeValue(description)}"` : '';
+	return `<previous-conversation name="${attributeValue(name)}"${about}>\n${value}\n</previous-conversation>`;
+}
+
 /** A code selection: the file goes as a link, and this says which lines (`range` lines count from 0). */
 export function selectionReferenceText(name: string, filePath: string, startLine: number, endLine: number): string {
 	const lines = startLine === endLine ? `line ${startLine + 1}` : `lines ${startLine + 1}-${endLine + 1}`;

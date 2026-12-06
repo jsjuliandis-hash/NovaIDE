@@ -31,6 +31,8 @@ test('the viewer extensions ship inside the Nova with a fixed version and sha256
 test('the Office Viewer does not take over the code files and PDFs open in vscode-pdf', () => {
 	const defaults = read('src', 'vs', 'workbench', 'contrib', 'novaDefaults', 'browser', 'novaDefaults.contribution.ts');
 	assert.match(defaults, /'officeViewer\.openAllFiles': false/);
+	// 06/12/2026: Video Preview Enhanced opened its setup walkthrough on the first start of the Nova
+	assert.match(defaults, /'workbench\.welcomePage\.walkthroughs\.openOnInstall': false/);
 	assert.match(defaults, /'\*\.pdf': 'pdf\.preview'/);
 	assert.match(read('src', 'vs', 'workbench', 'workbench.common.main.ts'), /import '\.\/contrib\/novaDefaults\/browser\/novaDefaults\.contribution\.js';/);
 });
