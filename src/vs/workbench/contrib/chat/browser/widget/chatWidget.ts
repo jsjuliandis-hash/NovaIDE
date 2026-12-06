@@ -112,6 +112,7 @@ import { IChatPetService } from '../chatPetService.js';
 import { ChatPetAchievementIds, hasChatPetImageAttachment } from '../chatPetAchievements.js';
 import { stopDictationForEditor } from '../speechToText/dictationSession.js';
 import { ChatContentMarkdownRenderer } from './chatContentMarkdownRenderer.js';
+import { INovaCliSetupService, novaCliWelcome } from '../novaCliSetup.js'; // NOVA
 
 const $ = dom.$;
 
@@ -621,6 +622,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		@IAgentHostNewSessionFolderService private readonly _agentHostNewSessionFolderService: IAgentHostNewSessionFolderService,
 		@IUriIdentityService private readonly _uriIdentityService: IUriIdentityService,
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
+		@INovaCliSetupService private readonly novaCliSetupService: INovaCliSetupService, // NOVA
 	) {
 		super();
 		this._persistentContentHeight = viewOptions.persistentContentHeight ?? 0;
@@ -700,6 +702,12 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		this.transcriptProgressActiveContext = ChatContextKeys.transcriptProgressActive.bindTo(contextKeyService);
 
 		this._register(this.chatEntitlementService.onDidChangeAnonymous(() => this.renderWelcomeViewContentIfNeeded()));
+		// NOVA: the empty chat of an agent whose CLI is missing offers to install it (novaCliSetup.ts).
+		this._register(this.novaCliSetupService.onDidChange(sessionType => {
+			if (this._lockedAgent?.id === sessionType) {
+				this.renderWelcomeViewContentIfNeeded();
+			}
+		}));
 
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration('chat.tips.enabled')) {
@@ -1741,8 +1749,11 @@ export class ChatWidget extends Disposable implements IChatWidget {
 			const providerTitle = contribution?.welcomeTitle;
 			const providerMessage = contribution?.welcomeMessage;
 
+			// NOVA: while the agent's CLI is missing or being installed, the empty chat says so and offers to install it.
+			const novaCli = this._lockedAgent ? novaCliWelcome(this.novaCliSetupService.getState(this._lockedAgent.id), this._lockedAgent.id, providerTitle ?? this._lockedAgent.displayName) : undefined;
+
 			// Fallback to default messages if provider doesn't specify
-			const message = providerMessage
+			const message = novaCli ? novaCli.message : providerMessage
 				? new MarkdownString(providerMessage)
 				: (this._lockedAgent?.prefix === '@copilot '
 					? new MarkdownString(localize('copilotCodingAgentMessage', "This chat session will be forwarded to the {0} [coding agent]({1}) where work is completed in the background. ", this._lockedAgent.prefix, 'https://aka.ms/coding-agent-docs') + DISCLAIMER, { isTrusted: true })
@@ -1754,6 +1765,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 				icon: providerIcon ?? Codicon.sendToRemoteAgent,
 				additionalMessage,
 				useLargeIcon: !!providerIcon,
+				primaryAction: novaCli?.primaryAction, // NOVA
 			};
 		}
 
@@ -3065,6 +3077,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		this._chatAgentHostProviderIdContextKey.set(agentHostProviderId ?? '');
 		this._updateAgentHostWorkingDirectoryContextKeys(agentHostProviderId);
 		this._updateFolderPickerDecision();
+		this.novaCliSetupService.recheck(agentId); // NOVA: picking an agent checks whether its CLI is installed
 		this.renderWelcomeViewContentIfNeeded();
 		// Update capabilities for the locked agent
 		const agent = this.chatAgentService.getAgent(agentId);

@@ -17,7 +17,7 @@ obrigatorio | Node.js LTS | node | winget | OpenJS.NodeJS.LTS | npx dos agentes 
 obrigatorio | Git for Windows | git | winget | Git.Git | controle de versao (painel Source Control) e clone de projetos
 
 # --- Opcionais: CLIs dos modelos suportados pelo Chat da Nova ---------------
-opcional | Claude Code (Anthropic) | claude | npm | @anthropic-ai/claude-code | login e modelos Claude; o Chat usa o adaptador ACP via npx
+opcional | Claude Code (Anthropic) | claude | npm | @anthropic-ai/claude-code@stable | login e modelos Claude; o Chat usa o adaptador ACP via npx
 opcional | Codex CLI (OpenAI) | codex | npm | @openai/codex | login e modelos GPT/Codex; o Chat usa o adaptador ACP via npx
 opcional | Gemini CLI (Google) | gemini | npm | @google/gemini-cli | modelos Gemini (a Nova tambem roda via npx sem instalar)
 opcional | OpenCode | opencode | npm | opencode-ai | agente OpenCode e provedores NVIDIA e OpenRouter (obrigatorio para eles)

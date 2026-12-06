@@ -9,6 +9,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AgentDefinition, AgentSessionProvider, clearChatAndAnnounceSummary } from './agentSessions';
 import { ClaudePtyRuntime } from './claudePty/claudePtyRuntime';
+import { CliSetupService, refreshProcessPath } from './cliSetup';
 import { migrateOldAgentData, PERSONA_FILE_NAME, personaContent, promptsFolder, writeIfMissing } from './nativeAgent/novaAgentFeatures';
 import { NovaSchedules } from './nativeAgent/novaSchedules';
 import { remotePermissions, type INovaAgentRemoteApi } from './remotePermissions';
@@ -112,6 +113,9 @@ export function activate(context: vscode.ExtensionContext): INovaAgentBridgeApi 
 			providers.get('nova-claude-code')?.restart(true);
 		}
 	}));
+	// CLIs installed after the IDE started (by the installer or by the Install button of the Chat) are found by the agents.
+	void refreshProcessPath().catch(error => log.warn(`[Nova Agents] could not read the PATH of the system: ${error}`));
+	new CliSetupService(new Map(AGENTS.map(agent => [agent.type, agent])), log).register(context);
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.resumeSaved', () => resumeSaved(store, providers)));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.showLog', () => log.show()));
 	context.subscriptions.push(vscode.commands.registerCommand('novaAgentBridge.exportMetrics', () => exportMetrics(metrics)));
