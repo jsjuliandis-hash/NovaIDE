@@ -70,21 +70,26 @@ $t = $texts[$Lang]
 $downloadPages = @{
 	'OpenJS.NodeJS.LTS' = 'https://nodejs.org/'
 	'Git.Git' = 'https://git-scm.com/download/win'
+	'Gyan.FFmpeg.Essentials' = 'https://www.gyan.dev/ffmpeg/builds/'
 }
 $loginHints = @{
 	'claude' = 'claude  ->  /login'
 	'codex' = 'codex login'
-	'gemini' = 'gemini'
+	'agy' = 'agy acp --login'
 	'opencode' = 'opencode auth login'
 	'grok' = 'grok login'
 }
 
 function Update-SessionPath {
 	# winget and npm change the PATH in the registry; reload it so the next checks see the new programs.
+	# The winget links and the folders of the Antigravity CLI installer (agy) may not be on it yet.
 	$machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 	$user = [Environment]::GetEnvironmentVariable('Path', 'User')
 	$npmBin = Join-Path $env:APPDATA 'npm'
-	$env:Path = (@($machine, $user, $npmBin) | Where-Object { $_ }) -join ';'
+	$wingetLinks = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
+	$agyBin = Join-Path $env:LOCALAPPDATA 'agy\bin'
+	$agyOldBin = Join-Path $env:USERPROFILE '.gemini\bin'
+	$env:Path = (@($machine, $user, $npmBin, $wingetLinks, $agyBin, $agyOldBin) | Where-Object { $_ }) -join ';'
 }
 
 function Test-Installed([string]$command) {
@@ -132,6 +137,9 @@ function Install-Item($item) {
 			return
 		}
 		& npm install -g $item.Package
+	} elseif ($item.Installer -eq 'script') {
+		# Official install script of a CLI that has no winget nor npm package (Antigravity CLI).
+		& powershell -NoProfile -ExecutionPolicy Bypass -Command "irm $($item.Package) | iex"
 	} else {
 		return
 	}
@@ -140,7 +148,7 @@ function Install-Item($item) {
 	if (Test-Installed $item.Command) {
 		Write-Host ($t.Done -f $item.Name) -ForegroundColor Green
 	} else {
-		$manual = if ($item.Installer -eq 'npm') { "npm install -g $($item.Package)" } else { "winget install --id $($item.Package) -e" }
+		$manual = if ($item.Installer -eq 'npm') { "npm install -g $($item.Package)" } elseif ($item.Installer -eq 'script') { "irm $($item.Package) | iex" } else { "winget install --id $($item.Package) -e" }
 		Write-Host ($t.Failed -f $item.Name, $code, $manual) -ForegroundColor Red
 	}
 }
@@ -173,7 +181,7 @@ $all = Read-Requirements $Requirements
 $required = @($all | Where-Object { $_.Category -eq 'obrigatorio' })
 $optional = @($all | Where-Object { $_.Category -eq 'opcional' })
 
-# Required first: the optional CLIs are installed with npm, which comes with Node.js.
+# Required first: the Chat's agents start through npx, which comes with Node.js.
 Show-Group $t.Required $required
 $missingRequired = @($required | Where-Object { -not (Test-Installed $_.Command) })
 Write-Host ''

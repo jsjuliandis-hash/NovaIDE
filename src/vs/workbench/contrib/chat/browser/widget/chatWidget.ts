@@ -112,7 +112,7 @@ import { IChatPetService } from '../chatPetService.js';
 import { ChatPetAchievementIds, hasChatPetImageAttachment } from '../chatPetAchievements.js';
 import { stopDictationForEditor } from '../speechToText/dictationSession.js';
 import { ChatContentMarkdownRenderer } from './chatContentMarkdownRenderer.js';
-import { INovaCliSetupService, novaCliWelcome } from '../novaCliSetup.js'; // NOVA
+import { INovaCliSetupService, novaCliIsReady, novaCliNotReadyContextKey, novaCliPlaceholder, novaCliWelcome } from '../novaCliSetup.js'; // NOVA
 
 const $ = dom.$;
 
@@ -438,6 +438,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 
 	private welcomeMessageContainer!: HTMLElement;
 	private readonly welcomePart: MutableDisposable<ChatViewWelcomePart> = this._register(new MutableDisposable());
+	private readonly novaCliNotReady: IContextKey<boolean>; // NOVA
 
 	private readonly _gettingStartedTip = this._register(new MutableDisposable<ChatInputTipPresenter>());
 
@@ -635,6 +636,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 			));
 		this._lockedToCodingAgentContextKey = ChatContextKeys.lockedToCodingAgent.bindTo(this.contextKeyService);
 		this._lockedCodingAgentIdContextKey = ChatContextKeys.lockedCodingAgentId.bindTo(this.contextKeyService);
+		this.novaCliNotReady = novaCliNotReadyContextKey.bindTo(this.contextKeyService); // NOVA
 		this._readOnlyContextKey = ChatContextKeys.readOnly.bindTo(this.contextKeyService);
 		this._chatIsAgentHostSessionContextKey = ChatContextKeys.chatIsAgentHostSession.bindTo(this.contextKeyService);
 		this._chatAgentHostProviderIdContextKey = ChatContextKeys.chatAgentHostProviderId.bindTo(this.contextKeyService);
@@ -705,6 +707,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		// NOVA: the empty chat of an agent whose CLI is missing offers to install it (novaCliSetup.ts).
 		this._register(this.novaCliSetupService.onDidChange(sessionType => {
 			if (this._lockedAgent?.id === sessionType) {
+				this.novaSyncCliState();
 				this.renderWelcomeViewContentIfNeeded();
 			}
 		}));
@@ -1773,7 +1776,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		if (this.input.selectedLanguageModel.get() === undefined && (this.viewModel ? getChatSessionType(this.viewModel.model.sessionResource) : localChatSessionType) === localChatSessionType) {
 			return {
 				title: localize('nova.chat.chooseProvider.title', "Choose a Provider to Get Started"),
-				message: new MarkdownString(localize('nova.chat.chooseProvider.message', "Click **Providers**, below the input box, and pick an AI provider: Claude Code, OpenCode CLI, Codex CLI, Gemini CLI or Grok CLI. Sign in with your account or API key and you can start using Nova IDE. In Nova Agent chats, pick a model in the input box instead, or click **Create Free Account** there to use the free models of OpenRouter.")),
+				message: new MarkdownString(localize('nova.chat.chooseProvider.message', "Click **Providers**, below the input box, and pick an AI provider: Claude Code, OpenCode CLI, Codex CLI, Antigravity CLI or Grok CLI. Sign in with your account or API key and you can start using Nova IDE. In Nova Agent chats, pick a model in the input box instead, or click **Create Free Account** there to use the free models of OpenRouter.")),
 				icon: Codicon.chatSparkle,
 				additionalMessage: undefined,
 			};
@@ -2900,6 +2903,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		} else if (this.viewModel.inputPlaceholder) {
 			this.inputEditor.updateOptions({ placeholder: this.viewModel.inputPlaceholder });
 		}
+		this.novaSyncCliState(); // NOVA
 
 		this.viewModelDisposables.add(Event.runAndSubscribe(Event.accumulate(this.viewModel.onDidChange), (events => {
 			if (!this.viewModel || this._store.isDisposed) {
@@ -3078,6 +3082,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		this._updateAgentHostWorkingDirectoryContextKeys(agentHostProviderId);
 		this._updateFolderPickerDecision();
 		this.novaCliSetupService.recheck(agentId); // NOVA: picking an agent checks whether its CLI is installed
+		this.novaSyncCliState(); // NOVA
 		this.renderWelcomeViewContentIfNeeded();
 		// Update capabilities for the locked agent
 		const agent = this.chatAgentService.getAgent(agentId);
@@ -3106,6 +3111,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		this._chatSessionSupportsForkContextKey.set(false);
 		this._chatSessionSupportsRenameContextKey.set(false);
 		this._updateAgentCapabilitiesContextKeys(undefined);
+		this.novaSyncCliState(); // NOVA
 
 		// Explicitly update the DOM to reflect unlocked state
 		this.renderWelcomeViewContentIfNeeded();
@@ -3118,6 +3124,23 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		this.listWidget?.updateRendererOptions({ restorable: true, editable: !this._readOnly, progressMessageAtBottomOfResponse: mode => mode !== ChatModeKind.Ask });
 		if (this.visible) {
 			this.listWidget?.rerender();
+		}
+	}
+
+	/**
+	 * NOVA: while the CLI of the locked agent is not ready, the send button and Enter are off
+	 * (`novaCliNotReady` in the precondition of ChatSubmitAction) and the input box says why.
+	 */
+	private novaSyncCliState(): void {
+		const agent = this._lockedAgent;
+		const notReady = !!agent && !novaCliIsReady(this.novaCliSetupService.getState(agent.id));
+		const wasNotReady = this.novaCliNotReady.get();
+		this.novaCliNotReady.set(notReady);
+		if (agent && notReady) {
+			const label = this.chatSessionsService.getChatSessionContribution(agent.id)?.welcomeTitle ?? agent.displayName;
+			this.inputEditor?.updateOptions({ placeholder: novaCliPlaceholder(label) });
+		} else if (wasNotReady && this.viewModel) {
+			this.inputEditor?.updateOptions({ placeholder: this.viewModel.inputPlaceholder });
 		}
 	}
 
@@ -3147,6 +3170,11 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		validateSession?.();
 
 		if (this._readOnly || this.isTranscriptProgressActive || this.input.hasPendingProgrammaticModelSelection) {
+			return undefined;
+		}
+
+		// NOVA: nothing is sent to an agent whose CLI is not installed yet (the empty chat offers to install it).
+		if (this.novaCliNotReady.get()) {
 			return undefined;
 		}
 

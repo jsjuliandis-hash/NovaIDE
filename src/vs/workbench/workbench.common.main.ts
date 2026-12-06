@@ -485,4 +485,7 @@ import './contrib/editTelemetry/browser/editTelemetry.contribution.js';
 // Opener
 import './contrib/opener/browser/opener.contribution.js';
 
+// Defaults of the viewer extensions that ship with the Nova
+import './contrib/novaDefaults/browser/novaDefaults.contribution.js'; // NOVA
+
 //#endregion

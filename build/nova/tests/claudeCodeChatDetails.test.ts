@@ -3,7 +3,7 @@
  *  04/12/2026: ajustes do Claude Code no chat pedidos pelo usuário.
  *  - O nome mostra o transporte configurado: "Claude Code ACP" (padrão) ou "Claude Code PTY".
  *  - O modo de permissão padrão do Claude Code é "auto" (ACP e PTY).
- *  - "OpenCode CLI", como Codex CLI, Gemini CLI e Grok CLI.
+ *  - "OpenCode CLI", como Codex CLI, Antigravity CLI e Grok CLI.
  *  - O diálogo de confiar na pasta mostrava "Cancelar" duas vezes (o modal já põe o seu).
  *  - Uma resposta parada antes de chegar qualquer coisa ficava com "Conectando ao Claude Code…".
  *-------------------------------------------------------------------------------------------*/

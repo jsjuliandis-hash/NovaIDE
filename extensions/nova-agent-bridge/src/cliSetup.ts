@@ -1,8 +1,12 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE — nova-agent-bridge
  *  First steps of the agent CLIs: tells whether the CLI of an agent is installed, installs it
- *  with "npm install -g" (no terminal, progress in a notification) and then opens the CLI's own
- *  sign-in screen in a terminal that closes by itself once the sign-in is done.
+ *  (no terminal, progress in a notification) and then opens the CLI's own sign-in screen in a
+ *  terminal that closes by itself once the sign-in is done.
+ *  On Windows the CLI comes from winget first, then from npm: some npm packages start the CLI
+ *  through a Node launcher that opens the real executable without hiding its window, so every
+ *  program that runs the CLI in the background (an extension, a script) pops up a console.
+ *  The winget package is the CLI's own executable and has no launcher in between.
  *  The Chat calls these commands from the "Install" button of an empty chat
  *  (src/vs/workbench/contrib/chat/browser/novaCliSetup.ts).
  *-------------------------------------------------------------------------------------------*/
@@ -13,16 +17,24 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-/** How an agent's CLI is installed and signed in to. */
+/** How an agent's CLI is installed and signed in to. The packages are the same as in requirements.txt. */
 export interface CliSetup {
 	/** Command the CLI is started with (also what tells it is installed). */
 	readonly executable: string;
-	/** Package installed with "npm install -g"; the same as in requirements.txt. */
-	readonly npmPackage: string;
+	/** Package of winget, tried first on Windows. */
+	readonly wingetId?: string;
+	/** Package installed with "npm install -g": the fallback on Windows (no winget, or winget failed) and the way elsewhere. */
+	readonly npmPackage?: string;
+	/** Official PowerShell install script (Windows), for a CLI that has no winget nor npm package. */
+	readonly installScript?: string;
+	/** Folders (under the home folder) where the CLI's own installer puts it, which may not be on the PATH. */
+	readonly installFolders?: readonly string[];
 	/** Arguments that open the CLI's sign-in screen; empty when the CLI signs in on its first start. */
 	readonly signInArgs: readonly string[];
 	/** Files (under the home folder) the CLI writes when the user signs in: a change in one of them means the sign-in is done. */
 	readonly credentialFiles: readonly string[];
+	/** Entry of the Windows Credential Manager the CLI writes when the user signs in, for a CLI that keeps no credential file. */
+	readonly credentialTarget?: string;
 	/** Setting (under the agent's settings section) that replaces `executable`, when the agent starts the CLI itself. */
 	readonly commandSetting?: string;
 }
@@ -31,24 +43,33 @@ export interface CliSetup {
 export const CLI_SETUPS: Readonly<Record<string, CliSetup>> = {
 	'nova-claude-code': {
 		executable: 'claude',
+		// npm only: the package runs claude.exe directly (no Node launcher), and winget has no "stable" channel.
 		npmPackage: '@anthropic-ai/claude-code@stable',
 		signInArgs: ['auth', 'login'],
 		credentialFiles: ['.claude/.credentials.json'],
 	},
 	'nova-codex': {
 		executable: 'codex',
+		wingetId: 'OpenAI.Codex',
 		npmPackage: '@openai/codex',
 		signInArgs: ['login'],
 		credentialFiles: ['.codex/auth.json'],
 	},
-	'nova-gemini': {
-		executable: 'gemini',
-		npmPackage: '@google/gemini-cli',
-		signInArgs: [],
-		credentialFiles: ['.gemini/oauth_creds.json'],
+	'nova-antigravity': {
+		executable: 'agy',
+		// No winget nor npm package of the CLI (Google.Antigravity in winget is the desktop app): the official script.
+		installScript: 'https://antigravity.google/cli/install.ps1',
+		// Where the script puts agy.exe now, and where older versions put it.
+		installFolders: ['AppData/Local/agy/bin', '.gemini/bin'],
+		// Signs in with the Google account (the quota of its AI Pro or Ultra plan) and exits.
+		signInArgs: ['acp', '--login'],
+		credentialFiles: [],
+		credentialTarget: 'gemini:antigravity',
+		commandSetting: 'command',
 	},
 	'nova-opencode': {
 		executable: 'opencode',
+		wingetId: 'Anomaly.OpenCode',
 		npmPackage: 'opencode-ai',
 		signInArgs: ['auth', 'login'],
 		credentialFiles: ['.local/share/opencode/auth.json'],
@@ -56,12 +77,27 @@ export const CLI_SETUPS: Readonly<Record<string, CliSetup>> = {
 	},
 	'nova-grok': {
 		executable: 'grok',
+		wingetId: 'xAI.GrokBuild',
 		npmPackage: '@xai-official/grok',
 		signInArgs: ['login'],
 		credentialFiles: ['.grok/auth.json'],
 		commandSetting: 'command',
 	},
 };
+
+/** One way of installing a CLI: a program run without a window. */
+interface InstallMethod {
+	readonly kind: 'winget' | 'script' | 'npm';
+	/** The command as the user would type it (logs and messages). */
+	readonly display: string;
+	readonly file: string;
+	readonly args: readonly string[];
+	/** npm is a .cmd file on Windows, which needs a shell to start. */
+	readonly shell: boolean;
+}
+
+/** How an installer ended. */
+type InstallOutcome = 'ok' | 'failed' | 'canceled';
 
 /** The longest an install may take before it is given up. */
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
@@ -81,7 +117,8 @@ export interface CliAgent {
 
 /**
  * Folders where a CLI may be: the PATH of this process, the PATH the system has now (a program
- * installed after the IDE started is already there) and the folder of "npm install -g".
+ * installed after the IDE started is already there), the folders of "npm install -g" and of the
+ * winget links, and the folders where a CLI's own installer puts it.
  */
 async function searchFolders(): Promise<string[]> {
 	const folders = (process.env.PATH ?? '').split(path.delimiter);
@@ -91,8 +128,14 @@ async function searchFolders(): Promise<string[]> {
 		if (process.env.APPDATA) {
 			folders.push(path.join(process.env.APPDATA, 'npm'));
 		}
+		const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+		// Where winget links the portable packages, and where the winget command itself is.
+		folders.push(path.join(localAppData, 'Microsoft', 'WinGet', 'Links'), path.join(localAppData, 'Microsoft', 'WindowsApps'));
 	}
 	folders.push(path.join(os.homedir(), '.local', 'bin'));
+	for (const setup of Object.values(CLI_SETUPS)) {
+		folders.push(...(setup.installFolders ?? []).map(folder => path.join(os.homedir(), folder)));
+	}
 	const seen = new Set<string>();
 	return folders.map(folder => folder.trim()).filter(folder => {
 		const key = process.platform === 'win32' ? folder.toLowerCase() : folder;
@@ -125,12 +168,122 @@ function findIn(command: string, folders: readonly string[]): string | undefined
 	for (const folder of folders) {
 		for (const extension of extensions) {
 			const candidate = path.join(folder, command + extension.toLowerCase());
-			if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+			if (isProgram(candidate)) {
 				return candidate;
 			}
 		}
 	}
 	return undefined;
+}
+
+/** True for a file, and for an app execution alias of Windows (winget.exe), which `stat` cannot open. */
+function isProgram(candidate: string): boolean {
+	try {
+		return fs.statSync(candidate).isFile();
+	} catch {
+		try {
+			return process.platform === 'win32' && fs.lstatSync(candidate).isSymbolicLink();
+		} catch {
+			return false;
+		}
+	}
+}
+
+/** The ways a CLI can be installed on this computer, in the order they are tried. */
+function installMethods(setup: CliSetup, folders: readonly string[]): InstallMethod[] {
+	const methods: InstallMethod[] = [];
+	if (process.platform === 'win32') {
+		const winget = setup.wingetId ? findIn('winget', folders) : undefined;
+		if (winget && setup.wingetId) {
+			methods.push({
+				kind: 'winget',
+				display: `winget install --id ${setup.wingetId} --exact`,
+				file: winget,
+				args: ['install', '--id', setup.wingetId, '--exact', '--source', 'winget', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
+				shell: false,
+			});
+		}
+		if (setup.installScript) {
+			const command = `irm ${setup.installScript} | iex`;
+			methods.push({
+				kind: 'script',
+				display: command,
+				file: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+				args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command],
+				shell: false,
+			});
+		}
+	}
+	const npm = setup.npmPackage ? findIn('npm', folders) : undefined;
+	if (npm && setup.npmPackage) {
+		methods.push({ kind: 'npm', display: `npm install -g ${setup.npmPackage}`, file: npm, args: ['install', '-g', setup.npmPackage], shell: true });
+	}
+	return methods;
+}
+
+/** The command that installs a CLI by hand, for the error messages. */
+function manualCommand(setup: CliSetup): string {
+	if (process.platform === 'win32' && setup.wingetId) {
+		return `winget install --id ${setup.wingetId} --exact`;
+	}
+	if (process.platform === 'win32' && setup.installScript) {
+		return `irm ${setup.installScript} | iex`;
+	}
+	return setup.npmPackage ? `npm install -g ${setup.npmPackage}` : setup.installScript ?? setup.executable;
+}
+
+/**
+ * Without the Developer Mode of Windows, winget cannot create the command link of a portable package
+ * ("Command line alias added" is printed anyway): it puts the package folder on the PATH instead, and a CLI
+ * whose executable has another name (Codex: codex-x86_64-pc-windows-msvc.exe) gets no command. Writes
+ * `<executable>.cmd` in that folder, calling the executable directly: no Node launcher, so no window.
+ * Returns the path of the command file, or `undefined` when the package is not there.
+ */
+function addWingetCommand(setup: CliSetup): string | undefined {
+	if (process.platform !== 'win32' || !setup.wingetId) {
+		return undefined;
+	}
+	const packages = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Microsoft', 'WinGet', 'Packages');
+	try {
+		const folder = fs.readdirSync(packages).find(name => name.toLowerCase().startsWith(`${setup.wingetId!.toLowerCase()}_`));
+		if (!folder) {
+			return undefined;
+		}
+		const directory = path.join(packages, folder);
+		const files = fs.readdirSync(directory);
+		if (files.some(file => file.toLowerCase() === `${setup.executable}.exe`)) {
+			return undefined; // the command is there already, with the right name
+		}
+		// The package tells its entry point (codex-package.json); otherwise the one executable named after the CLI.
+		let entrypoint: string | undefined;
+		const manifest = files.find(file => file.toLowerCase() === `${setup.executable}-package.json`);
+		if (manifest) {
+			entrypoint = (JSON.parse(fs.readFileSync(path.join(directory, manifest), 'utf8')) as { entrypoint?: string }).entrypoint;
+		}
+		if (!entrypoint) {
+			const candidates = files.filter(file => file.toLowerCase().startsWith(`${setup.executable}-`) && file.toLowerCase().endsWith('.exe'));
+			entrypoint = candidates.length === 1 ? candidates[0] : undefined;
+		}
+		if (!entrypoint || !/^[\w.-]+\.exe$/i.test(entrypoint) || !fs.existsSync(path.join(directory, entrypoint))) {
+			return undefined;
+		}
+		const command = path.join(directory, `${setup.executable}.cmd`);
+		fs.writeFileSync(command, `@"%~dp0${entrypoint}" %*\r\n`);
+		return command;
+	} catch {
+		return undefined;
+	}
+}
+
+/** True when the Windows Credential Manager has the entry `target` (`cmdkey` prints a "Target: <name>" line for it). */
+function hasCredential(target: string): Promise<boolean> {
+	return new Promise(resolve => {
+		execFile('cmdkey', [`/list:${target}`], { windowsHide: true, timeout: 5000 }, (error, stdout) => {
+			const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			// The label is translated ("Target:", "Destino:"); the header line also names the target but ends with ":".
+			resolve(!error && new RegExp(`^\\s*[^\\s:]+:\\s*(?:LegacyGeneric:target=)?${escaped}\\s*$`, 'im').test(stdout));
+		});
+	});
 }
 
 /**
@@ -222,30 +375,48 @@ export class CliSetupService {
 		if (findIn(this.command(agent, setup), folders)) {
 			return true;
 		}
-		const npm = findIn('npm', folders);
-		if (!npm) {
-			this.log.warn(`[${agent.label}] cannot install: npm was not found`);
-			const download = vscode.l10n.t('Download Node.js');
-			const picked = await vscode.window.showErrorMessage(vscode.l10n.t('{0} is installed with npm, which comes with Node.js, and Node.js was not found on this computer. Install Node.js LTS and try again.', agent.label), download);
-			if (picked === download) {
-				void vscode.env.openExternal(vscode.Uri.parse('https://nodejs.org/'));
+		// A winget package installed before without its command (see addWingetCommand): give it one instead of installing again.
+		if (await this.wingetCommand(agent, setup)) {
+			return true;
+		}
+		const methods = installMethods(setup, folders);
+		if (!methods.length) {
+			if (setup.npmPackage) {
+				this.log.warn(`[${agent.label}] cannot install: neither winget nor npm was found`);
+				const download = vscode.l10n.t('Download Node.js');
+				const picked = await vscode.window.showErrorMessage(vscode.l10n.t('{0} is installed with npm, which comes with Node.js, and Node.js was not found on this computer. Install Node.js LTS and try again.', agent.label), download);
+				if (picked === download) {
+					void vscode.env.openExternal(vscode.Uri.parse('https://nodejs.org/'));
+				}
+			} else {
+				this.log.warn(`[${agent.label}] cannot install it on this system`);
+				void vscode.window.showErrorMessage(vscode.l10n.t('Could not install {0}. To install it by hand, run `{1}` in a terminal.', agent.label, manualCommand(setup)));
 			}
 			return false;
 		}
 
-		this.log.info(`[${agent.label}] installing: npm install -g ${setup.npmPackage}`);
-		const result = await vscode.window.withProgress({
-			location: vscode.ProgressLocation.Notification,
-			title: vscode.l10n.t('Installing {0}…', agent.label),
-			cancellable: true,
-		}, (_progress, token) => this.runNpm(npm, ['install', '-g', setup.npmPackage], token));
-
-		await refreshProcessPath();
-		const installed = !!findIn(this.command(agent, setup), await searchFolders());
-		this.log.info(`[${agent.label}] npm finished (${result}); installed: ${installed}`);
+		let installed = false;
+		let result: InstallOutcome = 'failed';
+		for (const method of methods) {
+			this.log.info(`[${agent.label}] installing: ${method.display}`);
+			result = await vscode.window.withProgress({
+				location: vscode.ProgressLocation.Notification,
+				title: vscode.l10n.t('Installing {0}…', agent.label),
+				cancellable: true,
+			}, (_progress, token) => this.runHidden(method, token));
+			await refreshProcessPath();
+			installed = !!findIn(this.command(agent, setup), await searchFolders());
+			if (!installed && method.kind === 'winget' && result !== 'canceled') {
+				installed = await this.wingetCommand(agent, setup);
+			}
+			this.log.info(`[${agent.label}] ${method.display} finished (${result}); installed: ${installed}`);
+			if (installed || result === 'canceled') {
+				break;
+			}
+		}
 		if (!installed && result !== 'canceled') {
 			const showLog = vscode.l10n.t('Show Log');
-			const picked = await vscode.window.showErrorMessage(vscode.l10n.t('Could not install {0}. To install it by hand, run `{1}` in a terminal.', agent.label, `npm install -g ${setup.npmPackage}`), showLog);
+			const picked = await vscode.window.showErrorMessage(vscode.l10n.t('Could not install {0}. To install it by hand, run `{1}` in a terminal.', agent.label, manualCommand(setup)), showLog);
 			if (picked === showLog) {
 				this.log.show();
 			}
@@ -253,14 +424,28 @@ export class CliSetupService {
 		return installed;
 	}
 
-	/** Runs npm without a window, writing its output to the log; resolves with how it ended. */
-	private runNpm(npm: string, args: readonly string[], token: vscode.CancellationToken): Promise<'ok' | 'failed' | 'canceled'> {
+	/** Gives a winget package its command when winget could not (see addWingetCommand); true when the CLI is found then. */
+	private async wingetCommand(agent: CliAgent, setup: CliSetup): Promise<boolean> {
+		const command = addWingetCommand(setup);
+		if (!command) {
+			return false;
+		}
+		this.log.info(`[${agent.label}] winget gave no "${setup.executable}" command (no Developer Mode of Windows): wrote ${command}`);
+		await refreshProcessPath();
+		return !!findIn(this.command(agent, setup), await searchFolders());
+	}
+
+	/** Runs an installer without a window, writing its output to the log; resolves with how it ended. */
+	private runHidden(method: InstallMethod, token: vscode.CancellationToken): Promise<InstallOutcome> {
+		const tag = `[${path.basename(method.file, path.extname(method.file)).toLowerCase()}]`;
 		return new Promise(resolve => {
 			let child: ChildProcess;
 			try {
-				child = spawn(`"${npm}"`, args.map(arg => `"${arg}"`), { shell: true, windowsHide: true, env: process.env, cwd: os.homedir() });
+				child = method.shell
+					? spawn(`"${method.file}"`, method.args.map(arg => `"${arg}"`), { shell: true, windowsHide: true, env: process.env, cwd: os.homedir(), stdio: ['ignore', 'pipe', 'pipe'] })
+					: spawn(method.file, [...method.args], { windowsHide: true, env: process.env, cwd: os.homedir(), stdio: ['ignore', 'pipe', 'pipe'] });
 			} catch (error) {
-				this.log.error(`[npm] could not start: ${error}`);
+				this.log.error(`${tag} could not start: ${error}`);
 				resolve('failed');
 				return;
 			}
@@ -273,22 +458,30 @@ export class CliSetupService {
 				}
 			};
 			const timer = setTimeout(() => {
-				this.log.warn('[npm] took too long; stopped');
+				this.log.warn(`${tag} took too long; stopped`);
 				stop();
 			}, INSTALL_TIMEOUT_MS);
 			const cancel = token.onCancellationRequested(() => {
 				canceled = true;
 				stop();
 			});
-			child.stdout?.on('data', (data: Buffer) => this.log.info(`[npm] ${data.toString().trimEnd()}`));
-			child.stderr?.on('data', (data: Buffer) => this.log.info(`[npm] ${data.toString().trimEnd()}`));
-			const done = (outcome: 'ok' | 'failed' | 'canceled') => {
+			// winget redraws its progress bar with carriage returns: only the lines with text go to the log.
+			const write = (data: Buffer) => {
+				for (const line of data.toString().split(/[\r\n]+/)) {
+					if (/[\p{L}\p{N}]/u.test(line)) {
+						this.log.info(`${tag} ${line.trim()}`);
+					}
+				}
+			};
+			child.stdout?.on('data', write);
+			child.stderr?.on('data', write);
+			const done = (outcome: InstallOutcome) => {
 				clearTimeout(timer);
 				cancel.dispose();
 				resolve(outcome);
 			};
 			child.on('error', error => {
-				this.log.error(`[npm] ${error.message}`);
+				this.log.error(`${tag} ${error.message}`);
 				done('failed');
 			});
 			child.on('close', code => done(canceled ? 'canceled' : code === 0 ? 'ok' : 'failed'));
@@ -302,6 +495,12 @@ export class CliSetupService {
 		}
 		const credentialFiles = setup.credentialFiles.map(file => path.join(os.homedir(), file));
 		const before = credentialFiles.map(modifiedAt);
+		// A CLI that keeps its sign-in in the Credential Manager: an entry already there means the user is signed in.
+		const target = process.platform === 'win32' ? setup.credentialTarget : undefined;
+		if (target && await hasCredential(target)) {
+			this.log.info(`[${agent.label}] already signed in (Credential Manager)`);
+			return true;
+		}
 		const options: vscode.TerminalOptions = {
 			name: vscode.l10n.t('Sign In to {0}', agent.label),
 			iconPath: new vscode.ThemeIcon(agent.icon),
@@ -333,25 +532,34 @@ export class CliSetupService {
 				}
 				resolve(value);
 			};
-			const credentialsChanged = () => credentialFiles.some((file, index) => {
+			const credentialsChanged = async () => credentialFiles.some((file, index) => {
 				const now = modifiedAt(file);
 				return now !== undefined && now !== before[index];
-			});
-			const closed = vscode.window.onDidCloseTerminal(closedTerminal => {
+			}) || (!!target && await hasCredential(target));
+			const closed = vscode.window.onDidCloseTerminal(async closedTerminal => {
 				if (closedTerminal === terminal) {
-					finish(credentialsChanged(), false);
+					finish(await credentialsChanged(), false);
 				}
 			});
-			const timer = setInterval(() => {
-				const exit = terminal.exitStatus;
-				if (exit) {
-					// Signed in only when the CLI wrote its credentials (a canceled sign-in may also end with 0).
-					// A clean end closes the terminal; an error stays on screen so the user can read it.
-					finish(credentialsChanged(), exit.code === 0);
-				} else if (credentialsChanged()) {
-					finish(true, true);
-				} else if (Date.now() - started > SIGN_IN_TIMEOUT_MS) {
-					finish(false, false);
+			let checking = false;
+			const timer = setInterval(async () => {
+				if (checking || finished) {
+					return;
+				}
+				checking = true;
+				try {
+					const exit = terminal.exitStatus;
+					if (exit) {
+						// Signed in only when the CLI wrote its credentials (a canceled sign-in may also end with 0).
+						// A clean end closes the terminal; an error stays on screen so the user can read it.
+						finish(await credentialsChanged(), exit.code === 0);
+					} else if (await credentialsChanged()) {
+						finish(true, true);
+					} else if (Date.now() - started > SIGN_IN_TIMEOUT_MS) {
+						finish(false, false);
+					}
+				} finally {
+					checking = false;
 				}
 			}, 1000);
 		});

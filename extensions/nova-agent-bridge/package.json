@@ -91,14 +91,14 @@
         }
       },
       {
-        "type": "nova-gemini",
-        "name": "gemini-cli",
-        "displayName": "Gemini CLI",
-        "description": "%chatSessions.gemini.description%",
-        "icon": "$(nova-logo-gemini-cli)",
-        "welcomeTitle": "Gemini CLI",
-        "welcomeMessage": "%chatSessions.gemini.welcomeMessage%",
-        "inputPlaceholder": "%chatSessions.gemini.inputPlaceholder%",
+        "type": "nova-antigravity",
+        "name": "antigravity-cli",
+        "displayName": "Antigravity CLI",
+        "description": "%chatSessions.antigravity.description%",
+        "icon": "$(nova-logo-google)",
+        "welcomeTitle": "Antigravity CLI",
+        "welcomeMessage": "%chatSessions.antigravity.welcomeMessage%",
+        "inputPlaceholder": "%chatSessions.antigravity.inputPlaceholder%",
         "order": 8,
         "canDelegate": true,
         "supportsAutoModel": true,
@@ -247,7 +247,7 @@
             "enum": [
               "claudeCode",
               "codex",
-              "gemini",
+              "antigravity",
               "grok",
               "opencode",
               "nvidia",
@@ -343,22 +343,20 @@
           ],
           "description": "%configuration.codex.args%"
         },
-        "nova.agents.gemini.command": {
+        "nova.agents.antigravity.command": {
           "type": "string",
-          "default": "npx",
-          "description": "%configuration.gemini.command%"
+          "default": "agy",
+          "description": "%configuration.antigravity.command%"
         },
-        "nova.agents.gemini.args": {
+        "nova.agents.antigravity.args": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "default": [
-            "-y",
-            "@google/gemini-cli",
-            "--acp"
+            "acp"
           ],
-          "description": "%configuration.gemini.args%"
+          "description": "%configuration.antigravity.args%"
         },
         "nova.agents.grok.command": {
           "type": "string",

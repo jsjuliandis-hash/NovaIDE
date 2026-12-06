@@ -1911,8 +1911,10 @@ end;
 // NOVA: required dependencies page (Node.js and Git). It comes after the files are installed and before the
 // last page, so the IDE starts already seeing them on the PATH. Missing items are installed with winget,
 // hidden, from inside the wizard (no terminal). The optional agent CLIs are not handled here.
+// FFmpeg is optional (the Video Preview Enhanced extension plays videos without it, slower for 4K, HEVC and
+// ProRes): it has its own checkbox, ticked, and a missing FFmpeg does not count as missing.
 const
-  NovaDepLast = 1;
+  NovaDepLast = 2;
 
 var
   NovaDepsPage: TWizardPage;
@@ -1921,8 +1923,10 @@ var
   NovaDepIds: array[0..NovaDepLast] of String;
   NovaDepUrls: array[0..NovaDepLast] of String;
   NovaDepFound: array[0..NovaDepLast] of Boolean;
+  NovaDepOptional: array[0..NovaDepLast] of Boolean;
   NovaDepStatus: array[0..NovaDepLast] of TNewStaticText;
   NovaDepsInstallCheck: TNewCheckBox;
+  NovaDepsOptionalCheck: TNewCheckBox;
   NovaDepsSummary: TNewStaticText;
   NovaDepsTried: Boolean;
 
@@ -2009,8 +2013,29 @@ var
 begin
   Result := 0;
   for i := 0 to NovaDepLast do
-    if not NovaDepFound[i] then
+    if (not NovaDepFound[i]) and (not NovaDepOptional[i]) then
       Result := Result + 1;
+end;
+
+function NovaOptionalMissing(): Boolean;
+var
+  i: Integer;
+begin
+  Result := False;
+  for i := 0 to NovaDepLast do
+    if (not NovaDepFound[i]) and NovaDepOptional[i] then
+      Result := True;
+end;
+
+// Whether the item will be installed when the user clicks Install: each kind has its own checkbox.
+function NovaShouldInstall(i: Integer): Boolean;
+begin
+  if NovaDepFound[i] then
+    Result := False
+  else if NovaDepOptional[i] then
+    Result := NovaDepsOptionalCheck.Visible and NovaDepsOptionalCheck.Checked
+  else
+    Result := NovaDepsInstallCheck.Visible and NovaDepsInstallCheck.Checked;
 end;
 
 function NovaMissingList(WithUrls: Boolean): String;
@@ -2019,7 +2044,7 @@ var
 begin
   Result := '';
   for i := 0 to NovaDepLast do
-    if not NovaDepFound[i] then begin
+    if (not NovaDepFound[i]) and (not NovaDepOptional[i]) then begin
       if Result <> '' then
         Result := Result + ', ';
       if WithUrls then
@@ -2030,8 +2055,13 @@ begin
 end;
 
 function NovaWillInstall(): Boolean;
+var
+  i: Integer;
 begin
-  Result := (NovaMissingCount() > 0) and NovaDepsInstallCheck.Visible and NovaDepsInstallCheck.Checked;
+  Result := False;
+  for i := 0 to NovaDepLast do
+    if NovaShouldInstall(i) then
+      Result := True;
 end;
 
 procedure NovaUpdateDepsView();
@@ -2043,6 +2073,9 @@ begin
     if NovaDepFound[i] then begin
       NovaDepStatus[i].Caption := CustomMessage('NovaDepInstalled');
       NovaDepStatus[i].Font.Color := $00007A00;
+    end else if NovaDepOptional[i] then begin
+      NovaDepStatus[i].Caption := CustomMessage('NovaDepOptionalMissing');
+      NovaDepStatus[i].Font.Color := $00606060;
     end else begin
       NovaDepStatus[i].Caption := CustomMessage('NovaDepMissing');
       NovaDepStatus[i].Font.Color := $000000C0;
@@ -2050,12 +2083,15 @@ begin
 
   HasWinget := NovaFindWinget() <> '';
   NovaDepsInstallCheck.Visible := (NovaMissingCount() > 0) and HasWinget;
+  NovaDepsOptionalCheck.Visible := NovaOptionalMissing() and HasWinget;
   if NovaDepsTried then
     NovaDepsInstallCheck.Caption := CustomMessage('NovaDepsRetry')
   else
     NovaDepsInstallCheck.Caption := CustomMessage('NovaDepsInstallNow');
 
-  if NovaMissingCount() = 0 then
+  if (NovaMissingCount() = 0) and NovaWillInstall() then
+    NovaDepsSummary.Caption := CustomMessage('NovaDepsOptionalInfo')
+  else if NovaMissingCount() = 0 then
     NovaDepsSummary.Caption := CustomMessage('NovaDepsAllOk')
   else if not HasWinget then
     NovaDepsSummary.Caption := FmtMessage(CustomMessage('NovaDepsNoWinget'), [NovaMissingList(True)])
@@ -2100,7 +2136,7 @@ begin
   try
     Progress.ProgressBar.Style := npbstMarquee;
     for i := 0 to NovaDepLast do
-      if not NovaDepFound[i] then begin
+      if NovaShouldInstall(i) then begin
         Progress.SetText(FmtMessage(CustomMessage('NovaDepsInstallingItem'), [NovaDepNames[i]]), CustomMessage('NovaDepsInstallingHint'));
         Log('NOVA deps: winget install ' + NovaDepIds[i]);
         if not Exec(Winget, 'install --id ' + NovaDepIds[i] + ' --exact --source winget --silent --accept-package-agreements --accept-source-agreements', '', SW_HIDE, ewWaitUntilTerminated, Code) then
@@ -2134,6 +2170,12 @@ begin
   NovaDepIds[1] := 'Git.Git';
   NovaDepUrls[1] := 'https://git-scm.com/download/win';
   Purposes[1] := CustomMessage('NovaDepGitPurpose');
+  NovaDepNames[2] := 'FFmpeg';
+  NovaDepExes[2] := 'ffmpeg';
+  NovaDepIds[2] := 'Gyan.FFmpeg.Essentials';
+  NovaDepUrls[2] := 'https://www.gyan.dev/ffmpeg/builds/';
+  Purposes[2] := CustomMessage('NovaDepFfmpegPurpose');
+  NovaDepOptional[2] := True;
 
   NovaDepsPage := CreateCustomPage(wpInfoAfter, CustomMessage('NovaDepsTitle'), CustomMessage('NovaDepsSubtitle'));
   W := NovaDepsPage.SurfaceWidth;
@@ -2150,7 +2192,10 @@ begin
     NameLabel.Parent := NovaDepsPage.Surface;
     NameLabel.Top := Top;
     NameLabel.Font.Style := [fsBold];
-    NameLabel.Caption := NovaDepNames[i];
+    if NovaDepOptional[i] then
+      NameLabel.Caption := NovaDepNames[i] + ' ' + CustomMessage('NovaDepOptionalTag')
+    else
+      NameLabel.Caption := NovaDepNames[i];
 
     PurposeLabel := TNewStaticText.Create(NovaDepsPage);
     PurposeLabel.Parent := NovaDepsPage.Surface;
@@ -2167,7 +2212,7 @@ begin
     NovaDepStatus[i].Font.Style := [fsBold];
     NovaDepStatus[i].Caption := CustomMessage('NovaDepChecking');
 
-    Top := Top + ScaleY(56);
+    Top := Top + ScaleY(48);
   end;
 
   NovaDepsInstallCheck := TNewCheckBox.Create(NovaDepsPage);
@@ -2180,9 +2225,19 @@ begin
   NovaDepsInstallCheck.OnClick := @NovaDepsCheckClick;
   NovaDepsInstallCheck.Visible := False;
 
+  NovaDepsOptionalCheck := TNewCheckBox.Create(NovaDepsPage);
+  NovaDepsOptionalCheck.Parent := NovaDepsPage.Surface;
+  NovaDepsOptionalCheck.Top := Top + ScaleY(22);
+  NovaDepsOptionalCheck.Width := W;
+  NovaDepsOptionalCheck.Height := ScaleY(17);
+  NovaDepsOptionalCheck.Checked := True;
+  NovaDepsOptionalCheck.Caption := CustomMessage('NovaDepsInstallOptional');
+  NovaDepsOptionalCheck.OnClick := @NovaDepsCheckClick;
+  NovaDepsOptionalCheck.Visible := False;
+
   NovaDepsSummary := TNewStaticText.Create(NovaDepsPage);
   NovaDepsSummary.Parent := NovaDepsPage.Surface;
-  NovaDepsSummary.Top := Top + ScaleY(28);
+  NovaDepsSummary.Top := Top + ScaleY(48);
   NovaDepsSummary.WordWrap := True;
   NovaDepsSummary.Width := W;
   NovaDepsSummary.Caption := '';
@@ -2208,6 +2263,7 @@ begin
     end;
     NovaDepsTried := True;
     NovaDepsInstallCheck.Checked := False;
+    NovaDepsOptionalCheck.Checked := False;
     NovaDetectDeps();
     Result := False; // stays on the page so the user sees the result; Next again goes on
   end;

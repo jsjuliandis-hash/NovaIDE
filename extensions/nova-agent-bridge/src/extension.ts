@@ -52,13 +52,15 @@ const AGENTS: readonly AgentDefinition[] = [
 		usageSemantics: 'last-call'
 	},
 	{
-		type: 'nova-gemini',
-		label: 'Gemini CLI',
-		settingsSection: 'nova.agents.gemini',
-		defaultCommand: 'npx',
-		defaultArgs: ['-y', '@google/gemini-cli', '--acp'],
-		loginHint: 'gemini',
-		icon: 'nova-logo-gemini-cli',
+		// Google's Antigravity CLI (agy), signed in with the Google account: it uses the quota of the AI Pro and
+		// Ultra plans, which the Gemini CLI (removed on 2026-12-06) did not (it needed a paid API key).
+		type: 'nova-antigravity',
+		label: 'Antigravity CLI',
+		settingsSection: 'nova.agents.antigravity',
+		defaultCommand: 'agy',
+		defaultArgs: ['acp'],
+		loginHint: 'agy acp --login',
+		icon: 'nova-logo-google',
 		defaultVendor: 'google'
 	},
 	{

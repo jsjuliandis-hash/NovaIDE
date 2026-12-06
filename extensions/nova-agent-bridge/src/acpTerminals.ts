@@ -47,8 +47,9 @@ class AcpTerminal implements vscode.Pseudoterminal {
 
 	constructor(params: AcpTerminalCreateParams, private readonly outputLimit: number) {
 		const env = { ...process.env, ...Object.fromEntries((params.env ?? []).map(variable => [variable.name, variable.value])) };
-		// npm-installed tools are .cmd shims on Windows, which need a shell to start.
-		this.child = spawn(params.command, [...(params.args ?? [])], { cwd: params.cwd ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, shell: process.platform === 'win32', stdio: ['pipe', 'pipe', 'pipe'], env });
+		// npm-installed tools are .cmd shims on Windows, which need a shell to start; the output comes
+		// through pipes, so no console window is shown.
+		this.child = spawn(params.command, [...(params.args ?? [])], { cwd: params.cwd ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, shell: process.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env });
 		this.child.stdout!.on('data', (chunk: Buffer) => this.append(chunk.toString('utf8')));
 		this.child.stderr!.on('data', (chunk: Buffer) => this.append(chunk.toString('utf8')));
 		this.child.on('error', error => this.append(`${error.message}\n`));

@@ -12,7 +12,7 @@ assignees: ''
 
 **Versão da Nova IDE** (menu Ajuda → Sobre):
 **Sistema operacional:**
-**Agente ou provedor envolvido** (se houver: OpenCode, Claude Code, Codex CLI, Gemini CLI, voz, ditado...):
+**Agente ou provedor envolvido** (se houver: OpenCode, Claude Code, Codex CLI, Antigravity CLI, Grok CLI, voz, ditado...):
 
 ### O que aconteceu
 

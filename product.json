@@ -106,6 +106,54 @@
 				},
 				"publisherDisplayName": "MS-CEINTL"
 			}
+		},
+		{
+			"name": "tomoki1207.pdf",
+			"version": "1.2.2",
+			"sha256": "5697cd022caf93fa0fdb8c5b9c3624951394d8126ed09184ad4fdbcad62dadce",
+			"repo": "https://github.com/tomoki1207/vscode-pdfviewer",
+			"metadata": {
+				"id": "6db08635-0c6a-45ba-9a4b-8c3e192c63c2",
+				"publisherId": {
+					"publisherId": "36dae390-559e-4374-bca8-a49ec1616c36",
+					"publisherName": "tomoki1207",
+					"displayName": "tomoki1207",
+					"flags": ""
+				},
+				"publisherDisplayName": "tomoki1207"
+			}
+		},
+		{
+			"name": "gordon-vidal.video-preview-enhanced",
+			"version": "0.14.1",
+			"sha256": "92cb60502b390ca884e7e9d6be09ab6d60bda3e0574660d216750660c7bb41ba",
+			"repo": "https://github.com/gordon-vidal/video-preview-enhanced",
+			"metadata": {
+				"id": "01a2011f-6d96-73d6-879f-f23442420742",
+				"publisherId": {
+					"publisherId": "01a2011f-6d99-766c-946f-6fe525740a64",
+					"publisherName": "gordon-vidal",
+					"displayName": "gordon-vidal",
+					"flags": ""
+				},
+				"publisherDisplayName": "gordon-vidal"
+			}
+		},
+		{
+			"name": "ardilkarasungur.office-viewer-antigravity",
+			"version": "0.7.8",
+			"sha256": "789b579dcf1954f4da90d7838d0d25b04d99fbe8ff58a4568326f2093ddba672",
+			"repo": "https://github.com/karasungurhuseyinardil/office-viewer-antigravity",
+			"metadata": {
+				"id": "01a1cb2c-99d7-773f-8f94-cb1c28c6c110",
+				"publisherId": {
+					"publisherId": "01a1cb2c-99da-77e8-823d-5adf93d56662",
+					"publisherName": "ardilkarasungur",
+					"displayName": "ardilkarasungur",
+					"flags": ""
+				},
+				"publisherDisplayName": "ardilkarasungur"
+			}
 		}
 	],
 	"extensionEnabledApiProposals": {

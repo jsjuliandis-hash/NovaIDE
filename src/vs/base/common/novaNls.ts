@@ -18,7 +18,7 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 		},
 		'vs/workbench/contrib/chat/browser/widget/chatWidget': {
 			'nova.chat.chooseProvider.title': 'Escolha um Provedor para Começar',
-			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode CLI, Codex CLI, Gemini CLI ou Grok CLI. Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats do Nova Agent, escolha um modelo na caixa de texto, ou clique ali em **Criar conta grátis** para usar os modelos grátis do OpenRouter.',
+			'nova.chat.chooseProvider.message': 'Clique em **Provedores**, abaixo da caixa de texto, e escolha um provedor de IA: Claude Code, OpenCode CLI, Codex CLI, Antigravity CLI ou Grok CLI. Entre com a sua conta ou chave de API e pronto: você já pode usar a Nova IDE. Em chats do Nova Agent, escolha um modelo na caixa de texto, ou clique ali em **Criar conta grátis** para usar os modelos grátis do OpenRouter.',
 		},
 		'vs/workbench/contrib/chat/browser/novaCliSetup': {
 			'nova.cliSetup.missing': 'O {0} não está instalado neste computador. Clique em **Instalar {0}** para baixá-lo. Depois, abre uma janela do terminal com a tela de login: entre com a sua conta e a janela fecha sozinha.',
@@ -27,6 +27,8 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 			'nova.cliSetup.signingIn': 'O {0} foi instalado. Entre com a sua conta na janela do terminal que abriu: ela fecha sozinha quando o login terminar.',
 			'nova.cliSetup.failed': 'Não foi possível instalar o {0}. A notificação mostra os detalhes; você pode tentar de novo.',
 			'nova.cliSetup.retry': 'Tentar de Novo',
+			'nova.cliSetup.placeholder': 'Instale o {0} para conversar com ele',
+			'nova.cliSetup.notReadyKey': 'Verdadeiro quando a CLI do agente do chat ainda não está instalada.',
 		},
 		'vs/workbench/contrib/chat/browser/attachments/novaInlineAttachments': {
 			'nova.chat.inlineAttachments': 'Arquivos, pastas, símbolos, trechos de código e elementos do navegador anexados ao chat entram no texto da caixa, no ponto do cursor, com ícone e nome, para você dizer de qual deles cada frase fala. Imagens continuam como miniatura acima do texto. Desligue para mostrar todos os anexos como fichas acima do texto.',

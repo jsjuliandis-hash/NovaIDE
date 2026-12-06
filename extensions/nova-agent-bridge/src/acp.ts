@@ -136,8 +136,9 @@ export class AcpConnection implements AgentConnection {
 	readonly onDidExit = this.onDidExitEmitter.event;
 
 	private constructor(command: string, args: readonly string[], cwd: string | undefined, env: Record<string, string>, private readonly handlers: AcpRequestHandlers, private readonly log: vscode.LogOutputChannel) {
-		// npm-installed agents are .cmd shims on Windows, which need a shell to start.
-		this.process = spawn(command, [...args], { cwd, shell: process.platform === 'win32', stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+		// npm-installed agents are .cmd shims on Windows, which need a shell to start; the shell and the
+		// agent talk through pipes, so no console window is shown for them.
+		this.process = spawn(command, [...args], { cwd, shell: process.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
 		this.process.stdout!.setEncoding('utf8');
 		this.process.stdout!.on('data', (chunk: string) => this.onData(chunk));
 		this.process.stderr!.setEncoding('utf8');

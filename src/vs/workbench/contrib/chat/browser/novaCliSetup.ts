@@ -1,7 +1,7 @@
 /*---------------------------------------------------------------------------------------------
  *  Nova IDE
  *  First steps of the agent CLIs in the Chat: when the user picks an agent (Claude Code, Codex,
- *  Gemini, OpenCode, Grok) whose CLI is not installed, the empty chat shows an "Install" button.
+ *  Antigravity, OpenCode, Grok) whose CLI is not installed, the empty chat shows an "Install" button.
  *  The button installs the CLI and then opens its sign-in screen in a terminal that closes by
  *  itself. The work is done by nova-agent-bridge (extensions/nova-agent-bridge/src/cliSetup.ts);
  *  this service only keeps the state of each CLI for the chat widgets.
@@ -12,6 +12,7 @@ import { IMarkdownString, MarkdownString } from '../../../../base/common/htmlCon
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
+import { RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { createDecorator, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
@@ -27,6 +28,19 @@ const NOVA_SETUP_CLI_COMMAND = '_nova.chat.setupCli';
  * - `failed`: the install did not work; the empty chat offers to try again.
  */
 export type NovaCliState = 'unknown' | 'installed' | 'missing' | 'installing' | 'signingIn' | 'failed';
+
+/** True in a chat whose agent's CLI is not ready (missing, being installed or signed in to): the chat does not send. */
+export const novaCliNotReadyContextKey = new RawContextKey<boolean>('novaCliNotReady', false, { type: 'boolean', description: localize('nova.cliSetup.notReadyKey', "True when the CLI of the chat's agent is not installed yet.") });
+
+/** Whether a chat of an agent in this state can send messages. */
+export function novaCliIsReady(state: NovaCliState): boolean {
+	return state === 'installed' || state === 'unknown';
+}
+
+/** What the input box says while the agent's CLI is not ready. */
+export function novaCliPlaceholder(label: string): string {
+	return localize('nova.cliSetup.placeholder', "Install {0} to chat with it", label);
+}
 
 export const INovaCliSetupService = createDecorator<INovaCliSetupService>('novaCliSetupService');
 

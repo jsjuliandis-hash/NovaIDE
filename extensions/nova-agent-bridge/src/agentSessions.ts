@@ -99,9 +99,9 @@ const PICKER_SLOTS: readonly { readonly category: string; readonly ids: readonly
 	{ category: 'thought_level', ids: ['effort', 'reasoning_effort'] },
 ];
 
-/** Permission modes (Claude Code, Codex, Gemini) that approve every tool call, and those that approve reading and editing files. */
+/** Permission modes (Claude Code, Codex, Antigravity) that approve every tool call, and those that approve reading and editing files. */
 const FULL_ACCESS_MODES: ReadonlySet<string> = new Set(['bypassPermissions', 'agent-full-access', 'full-access', 'yolo']);
-const EDIT_MODES: ReadonlySet<string> = new Set(['acceptEdits', 'agent', 'autoEdit']);
+const EDIT_MODES: ReadonlySet<string> = new Set(['acceptEdits', 'agent', 'autoEdit', 'accept-edits']);
 const EDIT_KINDS: ReadonlySet<string> = new Set(['read', 'search', 'edit']);
 
 /** Option ids used for agents that report models/modes outside of config options. */

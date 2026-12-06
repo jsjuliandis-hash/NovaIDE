@@ -9,16 +9,24 @@
 #
 # Formato (um item por linha, campos separados por "|"):
 #   categoria | nome | comando verificado | instalador | pacote | para que serve
-#   categoria:  obrigatorio (a IDE precisa) ou opcional (CLIs de agentes de IA)
-#   instalador: winget (id do pacote no winget) ou npm (pacote instalado com "npm install -g")
+#   categoria:  obrigatorio (a IDE precisa) ou opcional (FFmpeg e CLIs de agentes de IA)
+#   instalador: winget (id do pacote no winget), npm (pacote instalado com "npm install -g")
+#               ou script (endereco do script oficial de instalacao em PowerShell)
+#   As CLIs vem do winget quando ele tem o pacote: o lancador do npm de algumas delas abre o
+#   executavel sem esconder a janela, e todo programa que chama a CLI em segundo plano faz um
+#   terminal aparecer. O botao "Instalar" do Chat usa o npm so como reserva
+#   (extensions/nova-agent-bridge/src/cliSetup.ts, que tem a mesma lista: mudou aqui, mude la).
 
 # --- Obrigatorios -----------------------------------------------------------
-obrigatorio | Node.js LTS | node | winget | OpenJS.NodeJS.LTS | npx dos agentes (Claude Code, Codex, Gemini), CLI nova-browser e dev servers
+obrigatorio | Node.js LTS | node | winget | OpenJS.NodeJS.LTS | npx dos agentes (Claude Code, Codex), CLI nova-browser e dev servers
 obrigatorio | Git for Windows | git | winget | Git.Git | controle de versao (painel Source Control) e clone de projetos
+
+# --- Opcional: FFmpeg (tambem oferecido, marcado, na pagina do instalador) ----
+opcional | FFmpeg | ffmpeg | winget | Gyan.FFmpeg.Essentials | acelera a extensao Video Preview Enhanced (4K, HEVC, ProRes); sem ele os videos tocam pelo decodificador embutido
 
 # --- Opcionais: CLIs dos modelos suportados pelo Chat da Nova ---------------
 opcional | Claude Code (Anthropic) | claude | npm | @anthropic-ai/claude-code@stable | login e modelos Claude; o Chat usa o adaptador ACP via npx
-opcional | Codex CLI (OpenAI) | codex | npm | @openai/codex | login e modelos GPT/Codex; o Chat usa o adaptador ACP via npx
-opcional | Gemini CLI (Google) | gemini | npm | @google/gemini-cli | modelos Gemini (a Nova tambem roda via npx sem instalar)
-opcional | OpenCode | opencode | npm | opencode-ai | agente OpenCode e provedores NVIDIA e OpenRouter (obrigatorio para eles)
-opcional | Grok CLI (xAI) | grok | npm | @xai-official/grok | agente Grok (grok agent stdio)
+opcional | Codex CLI (OpenAI) | codex | winget | OpenAI.Codex | login e modelos GPT/Codex; o Chat usa o adaptador ACP via npx (reserva: npm @openai/codex)
+opcional | Antigravity CLI (Google) | agy | script | https://antigravity.google/cli/install.ps1 | agente Antigravity (agy acp) com a conta Google e a cota do plano Google AI; sem pacote no winget nem no npm
+opcional | OpenCode | opencode | winget | Anomaly.OpenCode | agente OpenCode (reserva: npm opencode-ai, que esta atras do winget)
+opcional | Grok CLI (xAI) | grok | winget | xAI.GrokBuild | agente Grok (grok agent stdio) (reserva: npm @xai-official/grok)

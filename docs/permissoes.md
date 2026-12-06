@@ -24,7 +24,7 @@ No modo **Aprovações Padrão**, quando o agente precisa da sua permissão, o c
 
 Uma ferramenta também pode ser liberada por mais tempo (por exemplo, **Permitir nesta Sessão**), para o agente não perguntar de novo por ela.
 
-## Agentes externos (Claude Code, Codex CLI, Gemini CLI, OpenCode, Grok CLI)
+## Agentes externos (Claude Code, Codex CLI, Antigravity CLI, OpenCode, Grok CLI)
 
 Os agentes externos rodam no chat pelo Agent Client Protocol (ACP) e têm os próprios modos de permissão, escolhidos no seletor de modo da aba de cada agente. A ponte da Nova IDE aprova sozinha o que o modo do agente permite. **Comandos de terminal sempre pedem confirmação**, e o controle da interface da IDE (abrir arquivos, mostrar diffs) não pede.
 
