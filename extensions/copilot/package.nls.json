@@ -529,5 +529,7 @@
 	"github.copilot.command.sessions.initializeRepository": "Initialize Repository",
 	"nova.openRouter.freeOnly": "List only the free OpenRouter models (ids ending in `:free` or with zero price) in the model picker. Turn it off to also see the paid models, which use the credit of your OpenRouter account.",
 	"nova.description": "Nova IDE's built-in AI agent: chat, edits and tools with the models you choose, without GitHub or telemetry.",
-	"nova.command.openRouterSignIn": "Connect OpenRouter (Create Free Account)"
+	"nova.command.openRouterSignIn": "Connect OpenRouter (Create Free Account)",
+	"nova.openAICompatible.url": "Base URL of the OpenAI-compatible API, e.g. https://coarena.ai/api/v1 or https://api.numes.ai/api/v1",
+	"nova.openAICompatible.apiKey": "API key of the server (leave empty for a local server without a key)"
 }

@@ -26,6 +26,7 @@ import { OAIBYOKLMProvider } from './openAIProvider';
 import { OpenRouterLMProvider } from './openRouterProvider';
 import { XAIBYOKLMProvider } from './xAIProvider';
 import { NvidiaBYOKLMProvider } from './nvidiaProvider'; // NOVA
+import { NovaOpenAICompatibleLMProvider } from './novaOpenAICompatibleProvider'; // NOVA
 
 const novaBundlesKnownModels = true as boolean; // NOVA
 
@@ -71,6 +72,7 @@ export class BYOKContrib extends Disposable implements IExtensionContribution {
 		this._providers.set(AzureBYOKModelProvider.providerId, instantiationService.createInstance(AzureBYOKModelProvider, this._byokStorageService));
 		this._providers.set(CustomOAIBYOKModelProvider.providerId, instantiationService.createInstance(CustomOAIBYOKModelProvider, this._byokStorageService));
 		this._providers.set(CustomEndpointBYOKModelProvider.providerId, instantiationService.createInstance(CustomEndpointBYOKModelProvider, this._byokStorageService));
+		this._providers.set(NovaOpenAICompatibleLMProvider.providerId, instantiationService.createInstance(NovaOpenAICompatibleLMProvider, this._byokStorageService)); // NOVA: OpenAI Compatible (name, URL and key; models listed by the server)
 
 		this._knownModelsRefreshTargets = [
 			[AnthropicLMProvider.providerName, anthropic],

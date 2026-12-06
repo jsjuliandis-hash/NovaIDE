@@ -2248,6 +2248,89 @@
         }
       },
       {
+        "vendor": "novaopenaicompatible",
+        "displayName": "OpenAI Compatible",
+        "configuration": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "title": "URL",
+              "pattern": "^https?://.+",
+              "patternErrorMessage": "URL must start with http:// or https://",
+              "description": "%nova.openAICompatible.url%"
+            },
+            "apiKey": {
+              "type": "string",
+              "secret": true,
+              "title": "API Key",
+              "description": "%nova.openAICompatible.apiKey%"
+            },
+            "models": {
+              "type": "array",
+              "markdownDescription": "Models typed by hand. They are added to the models the server lists at `<url>/models` and override a listed model with the same `id`. Only `id` is required; the context defaults to 128000 tokens and the output to 16000.",
+              "defaultSnippets": [
+                {
+                  "label": "New Model",
+                  "description": "Add a model by its id",
+                  "body": [
+                    {
+                      "id": "$1",
+                      "name": "$2",
+                      "contextWindow": "^${3:128000}",
+                      "maxOutputTokens": "^${4:16000}",
+                      "toolCalling": "^${5|true,false|}",
+                      "vision": "^${6|false,true|}"
+                    }
+                  ]
+                }
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Model id the server expects, e.g. claude-fable-5-2"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Display name of the model (defaults to the id)"
+                  },
+                  "contextWindow": {
+                    "type": "number",
+                    "description": "Full context window (input + output) in tokens. Defaults to 128000."
+                  },
+                  "maxOutputTokens": {
+                    "type": "number",
+                    "description": "Maximum number of output tokens. Defaults to 16000."
+                  },
+                  "toolCalling": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether the model supports tool calling. Defaults to true."
+                  },
+                  "vision": {
+                    "type": "boolean",
+                    "description": "Whether the model reads images. Defaults to a guess from the id."
+                  },
+                  "thinking": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether the model supports thinking capabilities"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "required": [
+            "url"
+          ]
+        }
+      },
+      {
         "vendor": "azure",
         "displayName": "Azure",
         "configuration": {

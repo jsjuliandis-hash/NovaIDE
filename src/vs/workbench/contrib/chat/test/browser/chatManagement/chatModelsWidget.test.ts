@@ -168,6 +168,7 @@ suite('ChatModelsWidget', () => {
 				createVendor('zebra', 'Zebra'),
 				createVendor('acme', 'Acme'),
 				createVendor('customoai', 'OpenAI Compatible (Deprecated)'),
+				createVendor('novaopenaicompatible', 'OpenAI Compatible'), // NOVA
 				createVendor('customendpoint', 'Custom Endpoint'),
 			];
 			const ran: string[] = [];
@@ -189,8 +190,9 @@ suite('ChatModelsWidget', () => {
 				shape: actions.map(a => a instanceof Separator ? 'separator' : a.id),
 				ran,
 			}, {
-				shape: ['enable-acme', 'enable-zebra', 'enable-customoai', 'separator', 'enable-customendpoint'],
-				ran: ['acme', 'zebra', 'customoai', 'customendpoint'],
+				// NOVA: "OpenAI Compatible" takes the place of "OpenAI Compatible (Deprecated)", which leaves the menu
+				shape: ['enable-acme', 'enable-zebra', 'enable-novaopenaicompatible', 'separator', 'enable-customendpoint'],
+				ran: ['acme', 'zebra', 'novaopenaicompatible', 'customendpoint'],
 			});
 		});
 
@@ -285,7 +287,7 @@ suite('ChatModelsWidget', () => {
 
 			assert.deepStrictEqual(
 				actions.map(a => a instanceof Separator ? 'separator' : a.id),
-				['enable-acme', 'enable-zebra', 'enable-ollama', 'enable-customoai', 'separator', 'enable-customendpoint'],
+				['enable-acme', 'enable-zebra', 'enable-ollama', 'separator', 'enable-customendpoint'], // NOVA: no customoai
 			);
 		});
 	});

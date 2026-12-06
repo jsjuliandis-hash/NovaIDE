@@ -230,6 +230,15 @@ export const novaTranslations: Readonly<Record<string, Readonly<Record<string, R
 		'vs/sessions/contrib/providers/copilotChatSessions/browser/permissionPicker': {
 			'permissions.default.subtext': 'Pergunta quando as configurações de aprovação não se aplicam',
 		},
+		'vs/workbench/contrib/chat/browser/chatManagement/chatModelsWidget': {
+			'nova.models.editManually': 'Editar Modelos Manualmente',
+			'nova.models.editManuallyTooltip': 'Abre o chatLanguageModels.json para acrescentar ou mudar provedores e modelos à mão',
+		},
+		'vs/workbench/contrib/chat/common/languageModels': {
+			'nova.openAICompatible.modelIdsTitle': '{0}: IDs dos Modelos',
+			'nova.openAICompatible.modelIdsPrompt': 'O servidor não listou os modelos. Digite o ID do modelo que você quer, por exemplo claude-fable-5-2 (vários, separados por vírgula). Dá para mudar depois em Editar Modelos Manualmente.',
+			'nova.openAICompatible.modelIdsPlaceholder': 'ID do modelo',
+		},
 	},
 };
 

@@ -2,6 +2,8 @@
 	"version": "1.0.0",
 	"contents": {
 		"package": {
+			"nova.openAICompatible.url": "Endereço base da API compatível com a OpenAI, por exemplo https://coarena.ai/api/v1 ou https://api.numes.ai/api/v1",
+			"nova.openAICompatible.apiKey": "Chave de API do servidor (deixe vazio para um servidor local sem chave)",
 			"nova.description": "Agente de IA embutido da Nova IDE: chat, edições e ferramentas com os modelos que você escolher, sem GitHub e sem telemetria.",
 			"github.copilot.icon": "Ícone do Nova Agent",
 			"github.copilot.submenu.copilot.label": "Nova Agent",

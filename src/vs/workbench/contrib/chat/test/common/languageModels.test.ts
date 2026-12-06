@@ -14,7 +14,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import Severity from '../../../../../base/common/severity.js';
 import { SubmenuAction } from '../../../../../base/common/actions.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
-import { ChatMessageRole, LanguageModelsService, IChatMessage, IChatResponsePart, ILanguageModelChatMetadata, createModelConfigurationActions, ILanguageModelConfigurationSchema, getByokProviderTelemetryName, THIRD_PARTY_PROVIDER_TELEMETRY_NAME, COPILOT_VENDOR_ID, getLanguageModelDisplayNameWithProvider, ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService } from '../../common/languageModels.js';
+import { ChatMessageRole, LanguageModelsService, IChatMessage, IChatResponsePart, ILanguageModelChatMetadata, createModelConfigurationActions, ILanguageModelConfigurationSchema, getByokProviderTelemetryName, THIRD_PARTY_PROVIDER_TELEMETRY_NAME, COPILOT_VENDOR_ID, getLanguageModelDisplayNameWithProvider, ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService, novaParseModelIds } from '../../common/languageModels.js';
 import { IPromptChoice, IPromptOptions } from '../../../../../platform/notification/common/notification.js';
 import { TestNotificationService } from '../../../../../platform/notification/test/common/testNotificationService.js';
 import { NullOpenerService } from '../../../../../platform/opener/test/common/nullOpenerService.js';
@@ -2312,5 +2312,22 @@ suite('LanguageModels - provider usage telemetry', function () {
 	test('sendChatRequest does not report first-party Copilot models', async function () {
 		const events = await sendRequestForVendor(COPILOT_VENDOR_ID, new ExtensionIdentifier('github.copilot-chat'));
 		assert.strictEqual(events.length, 0);
+	});
+});
+
+// NOVA: model ids typed when an "OpenAI Compatible" server does not list its models
+suite('LanguageModels - Nova OpenAI Compatible model ids', function () {
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('splits the ids by commas, spaces and new lines, without repeats', () => {
+		assert.deepStrictEqual([
+			novaParseModelIds(' claude-fable-5-2 , gpt-6-1-sol;grok-4-7\nclaude-fable-5-2 '),
+			novaParseModelIds('   '),
+			novaParseModelIds(undefined),
+		], [
+			['claude-fable-5-2', 'gpt-6-1-sol', 'grok-4-7'],
+			[],
+			[],
+		]);
 	});
 });

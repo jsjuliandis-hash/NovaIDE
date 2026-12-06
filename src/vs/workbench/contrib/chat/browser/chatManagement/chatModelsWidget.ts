@@ -38,11 +38,8 @@ import { ToolBar } from '../../../../../base/browser/ui/toolbar/toolbar.js';
 import { preferencesClearInputIcon } from '../../../preferences/browser/preferencesIcons.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IEditorProgressService } from '../../../../../platform/progress/common/progress.js';
-import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { CONTEXT_MODELS_SEARCH_FOCUS } from '../../common/constants.js';
-import { IExtensionsWorkbenchService } from '../../../extensions/common/extensions.js';
-import { LANGUAGE_MODEL_CHAT_PROVIDER_EXTENSION_TAG } from '../../../../../platform/extensionManagement/common/extensionManagement.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
@@ -57,7 +54,6 @@ const $ = DOM.$;
 const HEADER_HEIGHT = 30;
 const VENDOR_ROW_HEIGHT = 30;
 const MODEL_ROW_HEIGHT = 26;
-const CLOSE_MODAL_EDITOR_COMMAND_ID = 'workbench.action.closeModalEditor';
 
 export function getModelHoverContent(model: ILanguageModel): MarkdownString {
 	const markdown = new MarkdownString('', { isTrusted: true, supportThemeIcons: true });
@@ -190,9 +186,11 @@ export function buildAddModelsDropdownActions(
 	// `deprecation.link`, e.g. Ollama) to the end of the list. "OpenAI Compatible (Deprecated)" (customoai)
 	// is pinned after the sorted list and "Custom Endpoint" (customendpoint) after a separator at the very end.
 	const customEndpointVendor = configurableVendors.find(v => v.vendor === 'customendpoint');
-	const customOaiVendor = configurableVendors.find(v => v.vendor === 'customoai');
+	// NOVA: "OpenAI Compatible" (novaopenaicompatible: name, URL and key, models listed by the server) takes the
+	// place of "OpenAI Compatible (Deprecated)" (customoai), which leaves the menu; groups already saved keep working
+	const customOaiVendor = configurableVendors.find(v => v.vendor === 'novaopenaicompatible');
 	const sortedVendors = configurableVendors
-		.filter(v => v.vendor !== 'customendpoint' && v.vendor !== 'customoai')
+		.filter(v => v.vendor !== 'customendpoint' && v.vendor !== 'customoai' && v.vendor !== 'novaopenaicompatible')
 		.sort((a, b) => {
 			const aDeprecated = a.deprecation?.link ? 1 : 0;
 			const bDeprecated = b.deprecation?.link ? 1 : 0;
@@ -578,6 +576,7 @@ class ModelNameColumnRenderer extends ModelsTableColumnRenderer<IModelNameColumn
 		templateData.sourceDescription.textContent = '';
 		templateData.sourceDescription.style.display = 'none';
 		templateData.nameLabel.element.classList.remove('error-status', 'warning-status', 'info-status');
+		templateData.statusIcon.style.display = 'none'; // NOVA: a reused row kept the error icon of a status row (e.g. a group's name)
 		templateData.deprecationLinkContainer.style.display = 'none';
 		super.renderElement(entry, index, templateData);
 	}
@@ -1165,10 +1164,8 @@ export class ChatModelsWidget extends Disposable {
 		@IChatEntitlementService private readonly chatEntitlementService: IChatEntitlementService,
 		@IEditorProgressService private readonly editorProgressService: IEditorProgressService,
 		@ICommandService private readonly commandService: ICommandService,
-		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IDialogService private readonly dialogService: IDialogService,
-		@IExtensionsWorkbenchService private readonly extensionsWorkbenchService: IExtensionsWorkbenchService,
 		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
 		@IDefaultAccountService private readonly defaultAccountService: IDefaultAccountService,
 	) {
@@ -1306,9 +1303,11 @@ export class ChatModelsWidget extends Disposable {
 				...buttonOptions,
 				secondary: true,
 			}));
-			browseMarketplaceButton.label = localize('models.installProviderExtensions', "Install Model Providers");
+			// NOVA: the second button opens chatLanguageModels.json, where every group and model can be edited by hand
+			browseMarketplaceButton.label = localize('nova.models.editManually', "Edit Models Manually");
+			browseMarketplaceButton.setTitle(localize('nova.models.editManuallyTooltip', "Open chatLanguageModels.json to add or change providers and models by hand"));
 			browseMarketplaceButton.element.classList.add('models-browse-marketplace-button');
-			this._register(browseMarketplaceButton.onDidClick(() => this.openLanguageModelProviderExtensionsSearch()));
+			this._register(browseMarketplaceButton.onDidClick(() => this.commandService.executeCommand('workbench.action.openLanguageModelsJson')));
 		}
 
 		// Table container
@@ -1668,16 +1667,6 @@ export class ChatModelsWidget extends Disposable {
 
 		this.addButton.enabled = this.dropdownActions.length > 0;
 		this.addButton.setTitle(!supportsAddingModels && isManagedEntitlement ? localize('models.managedByOrganization', "Adding models is managed by your organization") : '');
-	}
-
-	private async openLanguageModelProviderExtensionsSearch(): Promise<void> {
-		const activeModalEditorPart = this.editorGroupsService.activeModalEditorPart;
-		const isInModalEditor = !!activeModalEditorPart && this.editorGroupsService.getPart(this.editorGroupsService.activeGroup) === activeModalEditorPart;
-		if (isInModalEditor) {
-			await this.commandService.executeCommand(CLOSE_MODAL_EDITOR_COMMAND_ID);
-		}
-
-		await this.extensionsWorkbenchService.openSearch(`tag:"${LANGUAGE_MODEL_CHAT_PROVIDER_EXTENSION_TAG}"`, false);
 	}
 
 	private filterModels(): void {

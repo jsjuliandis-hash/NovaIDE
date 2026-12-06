@@ -79,6 +79,14 @@ const BUILT_IN_BYOK_VENDOR_IDS = new Set<string>([
  */
 export const THIRD_PARTY_PROVIDER_TELEMETRY_NAME = '3p-extension';
 
+// NOVA: "OpenAI Compatible" of the Nova Agent (extensions/copilot/src/extension/byok/vscode-node/novaOpenAICompatibleProvider.ts)
+const novaOpenAICompatibleVendor = 'novaopenaicompatible';
+
+/** The model ids typed in the "OpenAI Compatible" prompt: separated by commas, spaces or new lines, without repeats. */
+export function novaParseModelIds(value: string | undefined): string[] {
+	return [...new Set((value ?? '').split(/[\s,;]+/).map(id => id.trim()).filter(id => !!id))];
+}
+
 const BUILT_IN_BYOK_EXTENSION_IDS = [
 	'github.copilot-chat',
 	'github.copilot',
@@ -1711,6 +1719,12 @@ export class LanguageModelsService implements ILanguageModelsService {
 				? await this._languageModelsConfigurationService.updateLanguageModelsProviderGroup(existing, languageModelProviderGroup)
 				: await this._languageModelsConfigurationService.addLanguageModelsProviderGroup(languageModelProviderGroup);
 
+			// NOVA: "OpenAI Compatible" lists the server's models by itself; the JSON file opens only on request
+			if (vendorId === novaOpenAICompatibleVendor) {
+				await this._novaAskModelIdsWhenNoneListed(vendorId, name);
+				return;
+			}
+
 			if (vendor.configuration && this.requireConfiguring(vendor.configuration)) {
 				const snippet = this.getSnippetForFirstUnconfiguredProperty(configuration ?? {}, vendor.configuration);
 				await this._languageModelsConfigurationService.configureLanguageModels({ group: saved, snippet });
@@ -1721,6 +1735,37 @@ export class LanguageModelsService implements ILanguageModelsService {
 			}
 			throw error;
 		}
+	}
+
+	/**
+	 * NOVA: after an "OpenAI Compatible" group is saved, its models come from the server's `/models` list. When the
+	 * server lists none (or does not answer), the user types the ids of the models they want; they go to the
+	 * group's `models` array, which can also be edited by hand in chatLanguageModels.json.
+	 */
+	private async _novaAskModelIdsWhenNoneListed(vendorId: string, groupName: string): Promise<void> {
+		await this._resolveAllLanguageModels(vendorId, false);
+		if (this._getModelIdsInGroup(vendorId, groupName).length) {
+			return;
+		}
+		const group = this._languageModelsConfigurationService.getLanguageModelsProviderGroups().find(g => g.vendor === vendorId && g.name === groupName);
+		if (!group) {
+			return;
+		}
+		const value = await this._quickInputService.input({
+			title: localize('nova.openAICompatible.modelIdsTitle', "{0}: Model IDs", groupName),
+			prompt: localize('nova.openAICompatible.modelIdsPrompt', "The server did not list its models. Type the ID of the model you want, e.g. claude-fable-5-2 (separate several with commas). You can change them later with Edit Models Manually."),
+			placeHolder: localize('nova.openAICompatible.modelIdsPlaceholder', "Model ID"),
+			ignoreFocusLost: true,
+			validateInput: async text => novaParseModelIds(text).length ? undefined : localize('valueRequired', "Value is required")
+		});
+		const ids = novaParseModelIds(value);
+		if (!ids.length) {
+			return;
+		}
+		const { range, modelsRange, ...rest } = group;
+		const previous = Array.isArray(rest.models) ? rest.models as { id?: unknown }[] : [];
+		const models = [...previous, ...ids.filter(id => !previous.some(model => model?.id === id)).map(id => ({ id, name: id }))];
+		await this._languageModelsConfigurationService.updateLanguageModelsProviderGroup(group, { ...rest, models });
 	}
 
 	async renameLanguageModelsProviderGroup(vendorId: string, providerGroupName: string): Promise<void> {
