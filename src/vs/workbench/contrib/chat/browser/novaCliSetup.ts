@@ -9,7 +9,7 @@
 
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { IMarkdownString, MarkdownString } from '../../../../base/common/htmlContent.js';
-import { Disposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
 import { RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
@@ -19,6 +19,8 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 
 /** The command behind the "Install" button of the empty chat. */
 const NOVA_SETUP_CLI_COMMAND = '_nova.chat.setupCli';
+/** The command of nova-agent-bridge that tells whether an agent's CLI is installed. */
+const NOVA_CLI_STATUS_COMMAND = 'novaAgentBridge.cli.status';
 
 /**
  * - `unknown`: not checked yet, or not an agent with a CLI;
@@ -69,6 +71,9 @@ class NovaCliSetupService extends Disposable implements INovaCliSetupService {
 
 	private readonly states = new Map<string, NovaCliState>();
 	private readonly checking = new Set<string>();
+	/** Session types checked before the bridge was up (see `recheckWhenBridgeStarts`). */
+	private readonly waitingForBridge = new Set<string>();
+	private readonly bridgeListener = this._register(new MutableDisposable());
 
 	constructor(
 		@ICommandService private readonly commandService: ICommandService,
@@ -93,14 +98,41 @@ class NovaCliSetupService extends Disposable implements INovaCliSetupService {
 			return;
 		}
 		this.checking.add(sessionType);
-		this.commandService.executeCommand<{ installed: boolean } | undefined>('novaAgentBridge.cli.status', sessionType).then(
+		this.commandService.executeCommand<{ installed: boolean } | undefined>(NOVA_CLI_STATUS_COMMAND, sessionType).then(
 			status => this.set(sessionType, !status ? 'unknown' : status.installed ? 'installed' : 'missing'),
 			error => {
-				// The bridge is not running (or the agent has no CLI): no button, the chat works as before.
+				// No button for now, the chat works as before.
 				this.logService.trace(`[Nova] could not check the CLI of ${sessionType}: ${error}`);
 				this.set(sessionType, 'unknown');
+				this.recheckWhenBridgeStarts(sessionType);
 			},
 		).finally(() => this.checking.delete(sessionType));
+	}
+
+	/**
+	 * The bridge starts with "onStartupFinished", after the chat: a chat opened (or restored) before
+	 * that finds no command, and the CommandService gives up once the "*" extensions are up. On a
+	 * first start (slow PC, antivirus scanning the new files) this is the usual case, and the
+	 * "Install" button never showed. Checks again as soon as the bridge registers its command.
+	 */
+	private recheckWhenBridgeStarts(sessionType: string): void {
+		if (CommandsRegistry.getCommand(NOVA_CLI_STATUS_COMMAND)) {
+			return; // the bridge is up and the check itself failed: no loop
+		}
+		this.waitingForBridge.add(sessionType);
+		if (!this.bridgeListener.value) {
+			this.bridgeListener.value = CommandsRegistry.onDidRegisterCommand(id => {
+				if (id !== NOVA_CLI_STATUS_COMMAND) {
+					return;
+				}
+				this.bridgeListener.clear();
+				const waiting = [...this.waitingForBridge];
+				this.waitingForBridge.clear();
+				for (const type of waiting) {
+					this.recheck(type);
+				}
+			});
+		}
 	}
 
 	async setup(sessionType: string): Promise<void> {

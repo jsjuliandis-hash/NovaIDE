@@ -96,3 +96,16 @@ test('a chat whose agent CLI is not ready does not send', () => {
 	const setup = read('src', 'vs', 'workbench', 'contrib', 'chat', 'browser', 'novaCliSetup.ts');
 	assert.match(setup, /return state === 'installed' \|\| state === 'unknown';/);
 });
+
+test('a chat opened before the bridge starts checks the CLI again when the bridge is up', () => {
+	// 08/12/2026: num PC novo, o botão "Instalar" não apareceu. A ponte sobe com "onStartupFinished",
+	// depois do Chat; a primeira conferência falhava (comando ainda não registrado), o estado ficava
+	// "unknown" para sempre e o chat vazio não oferecia instalar a CLI.
+	const manifest = JSON.parse(read('extensions', 'nova-agent-bridge', 'package.json')) as { activationEvents: string[] };
+	const setup = read('src', 'vs', 'workbench', 'contrib', 'chat', 'browser', 'novaCliSetup.ts');
+	if (!manifest.activationEvents.includes('*')) {
+		const failed = setup.slice(setup.indexOf('error => {', setup.indexOf('recheck(sessionType: string)')), setup.indexOf('.finally(', setup.indexOf('recheck(sessionType: string)')));
+		assert.match(failed, /this\.recheckWhenBridgeStarts\(sessionType\);/);
+		assert.match(setup, /CommandsRegistry\.onDidRegisterCommand\(id => \{[\s\S]*?id !== NOVA_CLI_STATUS_COMMAND[\s\S]*?this\.recheck\(type\);/);
+	}
+});
