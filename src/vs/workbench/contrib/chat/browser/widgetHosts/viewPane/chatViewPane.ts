@@ -990,6 +990,7 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate, ICha
 					this.chatEntitlementService.hasByokModels && /* NOVA: setup is always completed in Nova; a model is what makes chat usable (upstream: sentiment.completed || hasByokModels) */					// chat is setup (otherwise make room for terms and welcome)
 					(!this._widget || (this._widget.isEmpty() && !!this._widget.viewModel && !this._widget.viewModel.model.title)) &&	// chat widget empty (but not when model is loading or has a title)
 					this._sessionsListSuppressionCount === 0 &&																			// not mid-transition (a slow session transiently shows an empty widget)
+					!this._widget?.novaCliNeedsSetup &&																					// NOVA: the empty chat offers to install the agent's CLI (it would be squeezed under the list)
 					!this.welcomeController?.isShowingWelcome.get();																	// welcome not showing
 			}
 
@@ -1129,9 +1130,11 @@ export class ChatViewPane extends ViewPane implements IViewWelcomeDelegate, ICha
 		// - extensions provided welcome view showing or not
 		// - configuration setting
 		// - `hasByokModels` flipping (BYOK models becoming available or going away)
+		// - NOVA: the CLI of the chat's agent becoming ready or not (the empty chat offers to install it)
 		const hasByokModelsContextKeys = new Set([ChatEntitlementContextKeys.hasByokModels.key]);
 		this._register(Event.any(
 			chatWidget.onDidChangeEmptyState,
+			chatWidget.onDidChangeNovaCliReady, // NOVA
 			Event.fromObservable(welcomeController.isShowingWelcome),
 			Event.filter(this.configurationService.onDidChangeConfiguration, e => e.affectsConfiguration(ChatConfiguration.ChatViewSessionsEnabled)),
 			Event.filter(this.contextKeyService.onDidChangeContext, e => e.affectsSome(hasByokModelsContextKeys))

@@ -375,6 +375,9 @@ export class ChatWidget extends Disposable implements IChatWidget {
 
 	private _onDidChangeEmptyState = this._register(new Emitter<void>());
 	readonly onDidChangeEmptyState = this._onDidChangeEmptyState.event;
+	// NOVA: fires when the CLI of the locked agent becomes ready or stops being ready (novaCliSetup.ts).
+	private readonly _onDidChangeNovaCliReady = this._register(new Emitter<void>());
+	readonly onDidChangeNovaCliReady = this._onDidChangeNovaCliReady.event;
 
 	private readonly _onDidChangeFindableContent = this._register(new Emitter<void>());
 
@@ -3136,12 +3139,20 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		const notReady = !!agent && !novaCliIsReady(this.novaCliSetupService.getState(agent.id));
 		const wasNotReady = this.novaCliNotReady.get();
 		this.novaCliNotReady.set(notReady);
+		if (!!wasNotReady !== notReady) {
+			this._onDidChangeNovaCliReady.fire();
+		}
 		if (agent && notReady) {
 			const label = this.chatSessionsService.getChatSessionContribution(agent.id)?.welcomeTitle ?? agent.displayName;
 			this.inputEditor?.updateOptions({ placeholder: novaCliPlaceholder(label) });
 		} else if (wasNotReady && this.viewModel) {
 			this.inputEditor?.updateOptions({ placeholder: this.viewModel.inputPlaceholder });
 		}
+	}
+
+	/** NOVA: true while the empty chat offers to install the CLI of the locked agent (novaCliSetup.ts). */
+	get novaCliNeedsSetup(): boolean {
+		return !!this.novaCliNotReady.get();
 	}
 
 	get isLockedToCodingAgent(): boolean {

@@ -109,3 +109,18 @@ test('a chat opened before the bridge starts checks the CLI again when the bridg
 		assert.match(setup, /CommandsRegistry\.onDidRegisterCommand\(id => \{[\s\S]*?id !== NOVA_CLI_STATUS_COMMAND[\s\S]*?this\.recheck\(type\);/);
 	}
 });
+
+test('the stacked sessions list does not cover the empty chat that offers to install the CLI', () => {
+	// 08/12/2026: com modelos de chave própria (NVIDIA, OpenRouter), o painel do Chat mostra a lista
+	// "Sessões" no lugar do chat vazio; a mensagem com o botão "Instalar" ficava espremida, sem altura,
+	// embaixo da lista (notebook do usuário e PC de uma colega). Enquanto a CLI não está pronta, a lista sai.
+	const pane = read('src', 'vs', 'workbench', 'contrib', 'chat', 'browser', 'widgetHosts', 'viewPane', 'chatViewPane.ts');
+	const stacked = pane.slice(pane.indexOf('if (this.sessionsViewerOrientation === AgentSessionsViewerOrientation.Stacked) {', pane.indexOf('private updateSessionsControlVisibility(')), pane.indexOf('// Sessions control: sidebar'));
+	assert.match(stacked, /!this\._widget\?\.novaCliNeedsSetup &&/);
+	const listeners = pane.slice(pane.indexOf('private registerControlsListeners('), pane.indexOf('// Track the active chat model'));
+	assert.match(listeners, /chatWidget\.onDidChangeNovaCliReady,/);
+	const widget = read('src', 'vs', 'workbench', 'contrib', 'chat', 'browser', 'widget', 'chatWidget.ts');
+	const sync = widget.slice(widget.indexOf('private novaSyncCliState('), widget.indexOf('get isLockedToCodingAgent('));
+	assert.match(sync, /this\._onDidChangeNovaCliReady\.fire\(\);/);
+	assert.match(sync, /get novaCliNeedsSetup\(\): boolean \{\s*return !!this\.novaCliNotReady\.get\(\);/);
+});
