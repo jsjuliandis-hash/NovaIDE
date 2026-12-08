@@ -2124,25 +2124,195 @@ begin
   NovaUpdateDepsView();
 end;
 
+// Progress of an install. winget runs without blocking the wizard (Exec with ewWaitUntilTerminated froze the
+// window, the marquee bar included, and the install looked stuck); the bar follows the checkpoints winget
+// writes, one line each, whatever the language of Windows: the package found, "Downloading <url>", the hash
+// verified, the install started. The download moves with the size of the file winget writes in
+// %TEMP%\WinGet\<id>.<version>, against the approximate size of the package; the install, which tells
+// nothing, creeps on with the time. It shows that the work goes on, not the exact share done.
+const
+  NovaStepFound = 80;          // of 1000, within one package
+  NovaStepDownloaded = 650;
+  NovaStepVerified = 700;
+  NovaStepInstalled = 970;
+  NovaWaitLimitMs = 1800000;   // 30 min: stops waiting (winget may still be on a permission prompt)
+
+var
+  NovaDepSizeMb: array[0..NovaDepLast] of Integer;
+  NovaDepInstallSecs: array[0..NovaDepLast] of Integer;
+
+function NovaTicks(): DWORD;
+  external 'GetTickCount@kernel32.dll stdcall';
+
+// Grows from 0 towards 1 with the time: half way after HalfMs, never reaching 1.
+function NovaCreep(ElapsedMs, HalfMs: Integer): Extended;
+begin
+  if ElapsedMs < 0 then
+    ElapsedMs := 0;
+  Result := ElapsedMs / (ElapsedMs + HalfMs);
+end;
+
+// Bytes in the download folders winget uses for a package (%TEMP%\WinGet\<id>.<version>\*).
+function NovaDownloadedBytes(Id: String): Int64;
+var
+  Root: String;
+  Dirs, Files: TFindRec;
+  Size: Int64;
+begin
+  Result := 0;
+  Root := AddBackslash(GetEnv('TEMP')) + 'WinGet\';
+  if FindFirst(Root + Id + '.*', Dirs) then
+    try
+      repeat
+        if (Dirs.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          if FindFirst(Root + Dirs.Name + '\*', Files) then
+            try
+              repeat
+                // The folder listing keeps the size a file had when it was opened: FileSize64 asks the file itself.
+                if ((Files.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0) and FileSize64(Root + Dirs.Name + '\' + Files.Name, Size) then
+                  Result := Result + Size;
+              until not FindNext(Files);
+            finally
+              FindClose(Files);
+            end;
+      until not FindNext(Dirs);
+    finally
+      FindClose(Dirs);
+    end;
+end;
+
+// Lines of the winget output so far: how many, and how many come after the "Downloading <url>" line
+// (-1 while there is none).
+procedure NovaReadWingetLog(LogFile: String; var Lines, AfterUrl: Integer);
+var
+  Text: AnsiString;
+  Line: String;
+  i, Start: Integer;
+begin
+  Lines := 0;
+  AfterUrl := -1;
+  // cmd keeps the file open for writing, and LoadStringFromFile does not share it: read a copy (CopyFile does).
+  if not FileCopy(LogFile, LogFile + '.read', False) or not LoadStringFromFile(LogFile + '.read', Text) then
+    Exit;
+  Start := 1;
+  for i := 1 to Length(Text) do
+    if Text[i] = #10 then begin
+      Line := Trim(Copy(Text, Start, i - Start));
+      Start := i + 1;
+      if Line = '' then
+        Continue;
+      Lines := Lines + 1;
+      if AfterUrl >= 0 then
+        AfterUrl := AfterUrl + 1
+      else if Pos('https://', Line) > 0 then
+        AfterUrl := 0;
+    end;
+end;
+
+// Runs winget for one package, moving the bar from Base to Base + Span (of 1000) while it works.
+procedure NovaRunWinget(Progress: TOutputProgressWizardPage; Winget: String; i, Number, Count, Base, Span: Integer);
+var
+  LogFile, DoneFile: String;
+  ExitText: AnsiString;
+  Lines, AfterUrl, Step, LastStep, Code: Integer;
+  Started, PhaseStart: DWORD;
+  Elapsed: Integer;
+  BytesBefore, Bytes: Int64;
+  Name, Text: String;
+begin
+  Name := NovaDepNames[i];
+  LogFile := ExpandConstant('{tmp}\nova-winget-' + IntToStr(i) + '.log');
+  DoneFile := ExpandConstant('{tmp}\nova-winget-' + IntToStr(i) + '.done');
+  DeleteFile(LogFile);
+  DeleteFile(DoneFile);
+  BytesBefore := NovaDownloadedBytes(NovaDepIds[i]);
+  Log('NOVA deps: winget install ' + NovaDepIds[i]);
+  // cmd keeps winget's output in a file and writes its exit code to another when it ends.
+  if not Exec(ExpandConstant('{cmd}'), '/d /v:on /s /c ""' + Winget + '" install --id ' + NovaDepIds[i] +
+      ' --exact --source winget --silent --accept-package-agreements --accept-source-agreements > "' + LogFile +
+      '" 2>&1 & (echo !errorlevel!)> "' + DoneFile + '""', '', SW_HIDE, ewNoWait, Code) then begin
+    Log('NOVA deps: could not start winget (' + SysErrorMessage(Code) + ')');
+    Exit;
+  end;
+
+  Started := NovaTicks();
+  PhaseStart := Started;
+  LastStep := 0;
+  while not FileExists(DoneFile) do begin
+    Elapsed := NovaTicks() - Started;
+    if Elapsed > NovaWaitLimitMs then begin
+      Log('NOVA deps: stopped waiting for winget after 30 min');
+      Break;
+    end;
+    NovaReadWingetLog(LogFile, Lines, AfterUrl);
+    if AfterUrl >= 1 then begin
+      // Hash verified, then the package's own installer: creeps on with the time it usually takes.
+      if LastStep < 3 then begin
+        LastStep := 3;
+        PhaseStart := NovaTicks();
+      end;
+      Step := NovaStepVerified + Round((NovaStepInstalled - NovaStepVerified) * NovaCreep(NovaTicks() - PhaseStart, NovaDepInstallSecs[i] * 1000));
+      Text := FmtMessage(CustomMessage('NovaDepsStepInstalling'), [Name, IntToStr(Number), IntToStr(Count)]);
+    end else if AfterUrl = 0 then begin
+      // Downloading: the size of the file against the approximate size of the package.
+      if LastStep < 2 then begin
+        LastStep := 2;
+        PhaseStart := NovaTicks();
+      end;
+      Bytes := NovaDownloadedBytes(NovaDepIds[i]) - BytesBefore;
+      if Bytes > 0 then begin
+        Step := NovaStepFound + Round((NovaStepDownloaded - NovaStepFound) * (Bytes / 1048576.0 / NovaDepSizeMb[i]));
+        if Step > NovaStepDownloaded - 10 then
+          Step := NovaStepDownloaded - 10;
+        Text := FmtMessage(CustomMessage('NovaDepsStepDownloadingMb'), [Name, IntToStr(Number), IntToStr(Count), IntToStr(Bytes div 1048576), IntToStr(NovaDepSizeMb[i])]);
+      end else begin
+        Step := NovaStepFound + Round((NovaStepDownloaded - NovaStepFound) * 0.5 * NovaCreep(NovaTicks() - PhaseStart, 30000));
+        Text := FmtMessage(CustomMessage('NovaDepsStepDownloading'), [Name, IntToStr(Number), IntToStr(Count)]);
+      end;
+    end else begin
+      // Looking for the package in winget's catalog.
+      if Lines > 0 then
+        Step := NovaStepFound
+      else
+        Step := Round(NovaStepFound * NovaCreep(Elapsed, 8000));
+      Text := FmtMessage(CustomMessage('NovaDepsStepPreparing'), [Name, IntToStr(Number), IntToStr(Count)]);
+    end;
+    Progress.SetText(Text, CustomMessage('NovaDepsInstallingHint'));
+    // SetProgress also lets the wizard repaint and answer while winget works.
+    Progress.SetProgress(Base + (Span * Step) div 1000, 1000);
+    Sleep(150);
+  end;
+
+  if LoadStringFromFile(DoneFile, ExitText) then
+    Log('NOVA deps: winget exit code ' + Trim(ExitText));
+  NovaReadWingetLog(LogFile, Lines, AfterUrl);
+  Log('NOVA deps: winget wrote ' + IntToStr(Lines) + ' lines (' + IntToStr(AfterUrl) + ' after the download)');
+  Progress.SetProgress(Base + Span, 1000);
+end;
+
 procedure NovaInstallMissingDeps();
 var
   Progress: TOutputProgressWizardPage;
   Winget: String;
-  i, Code: Integer;
+  i, Count, Number: Integer;
 begin
   Winget := NovaFindWinget();
+  Count := 0;
+  for i := 0 to NovaDepLast do
+    if NovaShouldInstall(i) then
+      Count := Count + 1;
   Progress := CreateOutputProgressPage(CustomMessage('NovaDepsInstallingTitle'), CustomMessage('NovaDepsInstallingSubtitle'));
   Progress.Show();
   try
-    Progress.ProgressBar.Style := npbstMarquee;
+    Progress.SetProgress(0, 1000);
+    Number := 0;
     for i := 0 to NovaDepLast do
       if NovaShouldInstall(i) then begin
-        Progress.SetText(FmtMessage(CustomMessage('NovaDepsInstallingItem'), [NovaDepNames[i]]), CustomMessage('NovaDepsInstallingHint'));
-        Log('NOVA deps: winget install ' + NovaDepIds[i]);
-        if not Exec(Winget, 'install --id ' + NovaDepIds[i] + ' --exact --source winget --silent --accept-package-agreements --accept-source-agreements', '', SW_HIDE, ewWaitUntilTerminated, Code) then
-          Code := -1;
-        Log('NOVA deps: winget exit code ' + IntToStr(Code));
+        NovaRunWinget(Progress, Winget, i, Number + 1, Count, (1000 * Number) div Count, 1000 div Count);
+        Number := Number + 1;
       end;
+    Progress.SetText(CustomMessage('NovaDepsStepChecking'), '');
+    Progress.SetProgress(1000, 1000);
   finally
     Progress.Hide();
   end;
@@ -2176,6 +2346,13 @@ begin
   NovaDepUrls[2] := 'https://www.gyan.dev/ffmpeg/builds/';
   Purposes[2] := CustomMessage('NovaDepFfmpegPurpose');
   NovaDepOptional[2] := True;
+  // Approximate download size (MB) and how long the package's own installer usually runs (s), for the bar.
+  NovaDepSizeMb[0] := 30;
+  NovaDepInstallSecs[0] := 40;
+  NovaDepSizeMb[1] := 65;
+  NovaDepInstallSecs[1] := 60;
+  NovaDepSizeMb[2] := 100;
+  NovaDepInstallSecs[2] := 15;
 
   NovaDepsPage := CreateCustomPage(wpInfoAfter, CustomMessage('NovaDepsTitle'), CustomMessage('NovaDepsSubtitle'));
   W := NovaDepsPage.SurfaceWidth;
