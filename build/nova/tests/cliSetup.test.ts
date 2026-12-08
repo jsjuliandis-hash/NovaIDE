@@ -11,6 +11,7 @@
  *-------------------------------------------------------------------------------------------*/
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -77,6 +78,24 @@ test('a winget package without its command (no Developer Mode) gets a .cmd that 
 	const install = cliSetup.slice(cliSetup.indexOf('private async runInstall('), cliSetup.indexOf('private async wingetCommand('));
 	assert.ok(install.indexOf('this.wingetCommand(agent, setup)') < install.indexOf('installMethods(setup, folders)'), 'tried before installing again');
 	assert.match(install, /method\.kind === 'winget'[^\n]*\n\s*installed = await this\.wingetCommand\(agent, setup\);/);
+});
+
+test('a PC that refuses to let the IDE start powershell.exe still installs the CLI (through cmd, then in a terminal)', () => {
+	// 08/12/2026: no notebook, o Antigravity não instalava: "[powershell] could not start: Error: spawn EPERM"
+	// (o Windows recusou abrir o powershell.exe direto, mas abria o cmd.exe do `agy acp`).
+	const runHidden = cliSetup.slice(cliSetup.indexOf('private runHidden('), cliSetup.indexOf('private async runSignIn('));
+	assert.match(runHidden, /catch \(error\) \{\n[^\n]*could not start[^\n]*\n\s*resolve\('notStarted'\)/, 'a spawn that throws (EPERM) is "not started"');
+	assert.match(runHidden, /done\(started \? 'failed' : 'notStarted'\)/);
+	const install = cliSetup.slice(cliSetup.indexOf('private async runInstall('), cliSetup.indexOf('private runWithProgress('));
+	assert.match(install, /result === 'notStarted' && !method\.shell[^\n]*\n(?:\s*\/\/[^\n]*\n)*[^\n]*\n\s*result = await this\.runWithProgress\(agent, \{ \.\.\.method, shell: true \}\)/);
+	assert.match(install, /installed = await this\.runInTerminal\(agent, setup, /);
+	if (process.platform === 'win32') {
+		// The command line the bridge builds through cmd keeps the | of `irm <url> | iex` inside PowerShell.
+		const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+		const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `'nova-ok' | Write-Output`];
+		const run = spawnSync(`"${powershell}"`, args.map(arg => `"${arg}"`), { shell: true, windowsHide: true, encoding: 'utf8' });
+		assert.equal(run.stdout.trim(), 'nova-ok');
+	}
 });
 
 test('the Chat calls the commands the bridge registers', () => {

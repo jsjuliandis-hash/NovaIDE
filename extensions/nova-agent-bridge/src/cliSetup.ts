@@ -96,8 +96,8 @@ interface InstallMethod {
 	readonly shell: boolean;
 }
 
-/** How an installer ended. */
-type InstallOutcome = 'ok' | 'failed' | 'canceled';
+/** How an installer ended; `notStarted` when Windows refused to start the program (spawn EPERM, EACCES...). */
+type InstallOutcome = 'ok' | 'failed' | 'canceled' | 'notStarted';
 
 /** The longest an install may take before it is given up. */
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
@@ -399,11 +399,13 @@ export class CliSetupService {
 		let result: InstallOutcome = 'failed';
 		for (const method of methods) {
 			this.log.info(`[${agent.label}] installing: ${method.display}`);
-			result = await vscode.window.withProgress({
-				location: vscode.ProgressLocation.Notification,
-				title: vscode.l10n.t('Installing {0}…', agent.label),
-				cancellable: true,
-			}, (_progress, token) => this.runHidden(method, token));
+			result = await this.runWithProgress(agent, method);
+			if (result === 'notStarted' && !method.shell && process.platform === 'win32') {
+				// Some PCs (antivirus, security policy) refuse to let the IDE start powershell.exe or winget.exe
+				// directly (spawn EPERM) and still let it start cmd.exe: the same command, through cmd.
+				this.log.info(`[${agent.label}] trying again through cmd: ${method.display}`);
+				result = await this.runWithProgress(agent, { ...method, shell: true });
+			}
 			await refreshProcessPath();
 			installed = !!findIn(this.command(agent, setup), await searchFolders());
 			if (!installed && method.kind === 'winget' && result !== 'canceled') {
@@ -415,12 +417,75 @@ export class CliSetupService {
 			}
 		}
 		if (!installed && result !== 'canceled') {
+			const inTerminal = vscode.l10n.t('Install in a Terminal');
 			const showLog = vscode.l10n.t('Show Log');
-			const picked = await vscode.window.showErrorMessage(vscode.l10n.t('Could not install {0}. To install it by hand, run `{1}` in a terminal.', agent.label, manualCommand(setup)), showLog);
-			if (picked === showLog) {
+			const picked = await vscode.window.showErrorMessage(vscode.l10n.t('Could not install {0} in the background. Click "Install in a Terminal" to run `{1}` in a terminal of the Nova, where you can see what happens.', agent.label, manualCommand(setup)), inTerminal, showLog);
+			if (picked === inTerminal) {
+				installed = await this.runInTerminal(agent, setup, methods[methods.length - 1]);
+			} else if (picked === showLog) {
 				this.log.show();
 			}
 		}
+		return installed;
+	}
+
+	private runWithProgress(agent: CliAgent, method: InstallMethod): Thenable<InstallOutcome> {
+		return vscode.window.withProgress({
+			location: vscode.ProgressLocation.Notification,
+			title: vscode.l10n.t('Installing {0}…', agent.label),
+			cancellable: true,
+		}, (_progress, token) => this.runHidden(method, token));
+	}
+
+	/**
+	 * Runs an install method in a visible terminal of the Nova (the last resort, when the background install failed)
+	 * and waits for the CLI to appear; the terminal closes by itself then, and stays open on an error so the user reads it.
+	 */
+	private async runInTerminal(agent: CliAgent, setup: CliSetup, method: InstallMethod): Promise<boolean> {
+		const quote = (value: string) => /[\s"|&<>^]/.test(value) ? `"${value}"` : value;
+		const line = [`"${method.file}"`, ...method.args.map(quote)].join(' ');
+		this.log.info(`[${agent.label}] installing in a terminal: ${method.display}`);
+		const terminal = vscode.window.createTerminal({
+			name: vscode.l10n.t('Install {0}', agent.label),
+			iconPath: new vscode.ThemeIcon(agent.icon),
+			location: vscode.TerminalLocation.Editor,
+			cwd: os.homedir(),
+			isTransient: true,
+			...(process.platform === 'win32'
+				// cmd /s /c "<line>": the outer quotes are taken off; a | inside the quoted script is not a cmd pipe.
+				// `pause` on an error keeps the window open so the user reads it.
+				? { shellPath: process.env.ComSpec || 'cmd.exe', shellArgs: `/d /s /c "${line} || pause"` }
+				: { shellPath: method.file, shellArgs: [...method.args] }),
+		});
+		terminal.show();
+		const found = async () => {
+			await refreshProcessPath();
+			return !!findIn(this.command(agent, setup), await searchFolders()) || (method.kind === 'winget' && await this.wingetCommand(agent, setup));
+		};
+		const installed = await new Promise<boolean>(resolve => {
+			const started = Date.now();
+			let checking = false;
+			const timer = setInterval(async () => {
+				if (checking) {
+					return;
+				}
+				checking = true;
+				try {
+					const exit = terminal.exitStatus;
+					if (await found()) {
+						clearInterval(timer);
+						setTimeout(() => terminal.dispose(), CLOSE_DELAY_MS);
+						resolve(true);
+					} else if (exit || Date.now() - started > INSTALL_TIMEOUT_MS) {
+						clearInterval(timer);
+						resolve(false);
+					}
+				} finally {
+					checking = false;
+				}
+			}, 1500);
+		});
+		this.log.info(`[${agent.label}] install in a terminal: installed: ${installed}`);
 		return installed;
 	}
 
@@ -446,7 +511,7 @@ export class CliSetupService {
 					: spawn(method.file, [...method.args], { windowsHide: true, env: process.env, cwd: os.homedir(), stdio: ['ignore', 'pipe', 'pipe'] });
 			} catch (error) {
 				this.log.error(`${tag} could not start: ${error}`);
-				resolve('failed');
+				resolve('notStarted');
 				return;
 			}
 			let canceled = false;
@@ -480,9 +545,11 @@ export class CliSetupService {
 				cancel.dispose();
 				resolve(outcome);
 			};
+			let started = false;
+			child.on('spawn', () => started = true);
 			child.on('error', error => {
-				this.log.error(`${tag} ${error.message}`);
-				done('failed');
+				this.log.error(`${tag} ${started ? '' : 'could not start: '}${error.message}`);
+				done(started ? 'failed' : 'notStarted');
 			});
 			child.on('close', code => done(canceled ? 'canceled' : code === 0 ? 'ok' : 'failed'));
 		});
